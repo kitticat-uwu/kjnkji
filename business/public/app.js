@@ -127,6 +127,16 @@ async function refreshBadges() {
 }
 
 
+// Сервер старее страницы (обновили файлы, но не перезапустили программу) — объясняем, что сделать
+const APP_VERSION = '3.1';
+function checkServerVersion(me) {
+  if (me.app_version === APP_VERSION || $('#stale-banner')) return;
+  const el = document.createElement('div');
+  el.id = 'stale-banner'; el.className = 'stale-banner';
+  el.innerHTML = '<b>Программа обновлена, но сервер работает в старой версии.</b> Закройте чёрное окно программы и снова запустите <code>start.bat</code>, затем обновите страницу (F5). Пока этого не сделать, часть разделов (дашборд, магазин, Excel) может не работать.';
+  document.body.prepend(el);
+}
+
 // ---------- Excel: экспорт и импорт ----------
 const XLS_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13l4 5M13 13l-4 5"/></svg>';
 const exportBtns = (name) => `<span class="btn-group"><a class="btn" data-export="${name}" href="/api/export/${name}.xlsx" title="Скачать таблицу Excel">${XLS_ICON}Excel</a><a class="btn" data-export="${name}" href="/api/export/${name}.csv" title="Скачать CSV">CSV</a></span>`;
@@ -1204,6 +1214,7 @@ $('#logout').onclick = guard(async () => {
 (async () => {
   try {
     const me = await api('/auth/me');
+    checkServerVersion(me);
     if (me.user) await startApp(me.user); else showAuth();
   } catch (e) { showNoServer(); }
 })();

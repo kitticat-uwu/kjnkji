@@ -5,6 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createApi, HttpError } from './api.js';
+
+// Версия программы. Страница сверяет её с сервером и подсказывает перезапуск, если сервер старый.
+export const APP_VERSION = '3.1';
 import { createAuth } from './auth.js';
 import { seedDemo } from './seed.js';
 import { sendTelegram, orderMessage } from './notify.js';
@@ -60,7 +63,7 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
 
   // Маршруты: [метод, шаблон, доступ, обработчик(ctx)]. Доступ: 'public' | 'user' (любой сотрудник) | 'owner'
   const R = [
-    ['GET', '/api/auth/me', 'public', ({ user }) => ({ user, needs_setup: auth.needsSetup() })],
+    ['GET', '/api/auth/me', 'public', ({ user }) => ({ user, needs_setup: auth.needsSetup(), app_version: APP_VERSION })],
     ['POST', '/api/auth/setup', 'public', ({ body, res }) => withCookie(res, auth.setup(body))],
     ['POST', '/api/auth/login', 'public', ({ body, res, ip }) => withCookie(res, auth.login(body, ip))],
     ['POST', '/api/auth/logout', 'public', ({ token, res }) => { auth.logout(token); setCookie(res, '', 0); return { ok: true }; }],
@@ -277,7 +280,8 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
       let file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(url.pathname)));
       if (!file.startsWith(PUBLIC_DIR)) throw new HttpError(403, 'Доступ запрещён');
       if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC_DIR, 'index.html');
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', ...SECURITY_HEADERS });
+      // no-cache: после обновления программы браузер сразу берёт новые файлы
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
       fs.createReadStream(file).pipe(res);
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
@@ -294,6 +298,13 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = createServer();
+  server.on('error', (e) => {
+    if (e.code === 'EADDRINUSE') {
+      console.error(`\nПорт ${PORT} уже занят: скорее всего, программа уже запущена в другом окне.`);
+      console.error('Закройте старое чёрное окно программы (или перезагрузите компьютер) и запустите start.bat снова.\n');
+    } else console.error(e);
+    process.exit(1);
+  });
   server.listen(PORT, HOST, () => {
     console.log(`Бизнес-система запущена: http://localhost:${PORT}`);
     console.log(`Интернет-магазин для покупателей: http://localhost:${PORT}/shop`);

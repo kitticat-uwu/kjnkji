@@ -190,3 +190,4 @@ body.auth-mode .layout { visibility: hidden; }
 .import-sum b { font-size: 20px; }
 .import-sum .bad b { color: var(--danger); }
 @media (max-width: 640px) { .import-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.stale-banner { position: sticky; top: 0; z-index: 50; padding: 10px 16px; background: var(--warn-soft); color: var(--warn); border-bottom: 1px solid var(--warn); font-size: 14px; line-height: 1.5; }
