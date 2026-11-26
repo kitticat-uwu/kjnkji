@@ -5,59 +5,114 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { openDb } from './db.js';
 import { createApi, HttpError } from './api.js';
+import { createAuth } from './auth.js';
 import { seedDemo } from './seed.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '0.0.0.0';
 const DB_FILE = process.env.DB_FILE || path.join(__dirname, '..', 'data', 'business.db');
+const COOKIE = 'sid';
 
 export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0' } = {}) {
   const { db, isNew } = openDb(dbFile);
   const api = createApi(db);
+  const auth = createAuth(db);
   if (isNew && demo) seedDemo(api);
 
-  // Таблица маршрутов: [метод, шаблон, обработчик(params, query, body)]
-  const routes = [
-    ['GET', '/api/settings', () => api.settings.get()],
-    ['PUT', '/api/settings', (_, __, b) => api.settings.update(b)],
-    ['GET', '/api/dashboard', (_, q) => api.dashboard(q)],
+  // Маршруты: [метод, шаблон, доступ, обработчик(ctx)]. Доступ: 'public' | 'user' (любой сотрудник) | 'owner'
+  const R = [
+    ['GET', '/api/auth/me', 'public', ({ user }) => ({ user, needs_setup: auth.needsSetup() })],
+    ['POST', '/api/auth/setup', 'public', ({ body, res }) => withCookie(res, auth.setup(body))],
+    ['POST', '/api/auth/login', 'public', ({ body, res, ip }) => withCookie(res, auth.login(body, ip))],
+    ['POST', '/api/auth/logout', 'public', ({ token, res }) => { auth.logout(token); setCookie(res, '', 0); return { ok: true }; }],
+    ['POST', '/api/auth/password', 'user', ({ user, body }) => auth.changePassword(user.id, body)],
 
-    ['GET', '/api/customers', (_, q) => api.customers.list(q)],
-    ['POST', '/api/customers', (_, __, b) => api.customers.create(b)],
-    ['GET', '/api/customers/:id', (p) => api.customers.get(p.id)],
-    ['PUT', '/api/customers/:id', (p, _, b) => api.customers.update(p.id, b)],
-    ['DELETE', '/api/customers/:id', (p) => api.customers.remove(p.id)],
+    ['GET', '/api/users', 'owner', () => auth.list()],
+    ['POST', '/api/users', 'owner', ({ body }) => auth.create(body)],
+    ['PUT', '/api/users/:id', 'owner', ({ p, body, user }) => auth.update(p.id, body, user.id)],
 
-    ['GET', '/api/products', (_, q) => api.products.list(q)],
-    ['POST', '/api/products', (_, __, b) => api.products.create(b)],
-    ['GET', '/api/products/:id', (p) => api.products.get(p.id)],
-    ['PUT', '/api/products/:id', (p, _, b) => api.products.update(p.id, b)],
-    ['DELETE', '/api/products/:id', (p) => api.products.remove(p.id)],
-    ['POST', '/api/products/:id/stock', (p, _, b) => api.products.stock(p.id, b)],
+    ['GET', '/api/settings', 'user', () => api.settings.get()],
+    ['PUT', '/api/settings', 'owner', ({ body }) => api.settings.update(body)],
+    ['GET', '/api/dashboard', 'owner', ({ q }) => api.dashboard(q)],
+    ['GET', '/api/reorder', 'owner', ({ q }) => api.reorder(q)],
 
-    ['GET', '/api/sales', (_, q) => api.sales.list(q)],
-    ['POST', '/api/sales', (_, __, b) => api.sales.create(b)],
-    ['GET', '/api/sales/:id', (p) => api.sales.get(p.id)],
-    ['POST', '/api/sales/:id/cancel', (p) => api.sales.cancel(p.id)],
+    ['GET', '/api/customers', 'user', ({ q }) => api.customers.list(q)],
+    ['POST', '/api/customers', 'user', ({ body }) => api.customers.create(body)],
+    ['GET', '/api/customers/:id', 'user', ({ p }) => api.customers.get(p.id)],
+    ['PUT', '/api/customers/:id', 'user', ({ p, body }) => api.customers.update(p.id, body)],
+    ['DELETE', '/api/customers/:id', 'owner', ({ p }) => api.customers.remove(p.id)],
 
-    ['GET', '/api/preorders', (_, q) => api.preorders.list(q)],
-    ['POST', '/api/preorders', (_, __, b) => api.preorders.create(b)],
-    ['GET', '/api/preorders/:id', (p) => api.preorders.get(p.id)],
-    ['PUT', '/api/preorders/:id', (p, _, b) => api.preorders.update(p.id, b)],
-    ['DELETE', '/api/preorders/:id', (p) => api.preorders.remove(p.id)],
-    ['POST', '/api/preorders/:id/fulfill', (p) => api.preorders.fulfill(p.id)],
-  ].map(([method, pattern, handler]) => {
+    ['GET', '/api/products', 'user', ({ q, user }) => hideCost(user, api.products.list(q))],
+    ['POST', '/api/products', 'owner', ({ body }) => api.products.create(body)],
+    ['GET', '/api/products/:id', 'user', ({ p, user }) => hideCost(user, api.products.get(p.id))],
+    ['PUT', '/api/products/:id', 'owner', ({ p, body }) => api.products.update(p.id, body)],
+    ['DELETE', '/api/products/:id', 'owner', ({ p }) => api.products.remove(p.id)],
+    ['POST', '/api/products/:id/stock', 'owner', ({ p, body }) => api.products.stock(p.id, body)],
+
+    ['GET', '/api/sales', 'user', ({ q, user }) => hideCost(user, api.sales.list(q))],
+    ['POST', '/api/sales', 'user', ({ body, user }) => hideCost(user, api.sales.create({ ...body, user_id: user.id }))],
+    ['GET', '/api/sales/:id', 'user', ({ p, user }) => hideCost(user, api.sales.get(p.id))],
+    ['POST', '/api/sales/:id/cancel', 'owner', ({ p }) => api.sales.cancel(p.id)],
+
+    ['GET', '/api/preorders', 'user', ({ q }) => api.preorders.list(q)],
+    ['POST', '/api/preorders', 'user', ({ body }) => api.preorders.create(body)],
+    ['GET', '/api/preorders/:id', 'user', ({ p }) => api.preorders.get(p.id)],
+    ['PUT', '/api/preorders/:id', 'user', ({ p, body }) => api.preorders.update(p.id, body)],
+    ['DELETE', '/api/preorders/:id', 'owner', ({ p }) => api.preorders.remove(p.id)],
+    ['POST', '/api/preorders/:id/fulfill', 'user', ({ p, user }) => api.preorders.fulfill(p.id, user.id)],
+
+    ['GET', '/api/suppliers', 'owner', () => api.suppliers.list()],
+    ['POST', '/api/suppliers', 'owner', ({ body }) => api.suppliers.create(body)],
+    ['PUT', '/api/suppliers/:id', 'owner', ({ p, body }) => api.suppliers.update(p.id, body)],
+    ['DELETE', '/api/suppliers/:id', 'owner', ({ p }) => api.suppliers.remove(p.id)],
+
+    ['GET', '/api/purchases', 'owner', ({ q }) => api.purchases.list(q)],
+    ['POST', '/api/purchases', 'owner', ({ body }) => api.purchases.create(body)],
+    ['GET', '/api/purchases/:id', 'owner', ({ p }) => api.purchases.get(p.id)],
+    ['PUT', '/api/purchases/:id', 'owner', ({ p, body }) => api.purchases.update(p.id, body)],
+    ['POST', '/api/purchases/:id/receive', 'owner', ({ p }) => api.purchases.receive(p.id)],
+    ['POST', '/api/purchases/:id/cancel', 'owner', ({ p }) => api.purchases.cancel(p.id)],
+
+    ['GET', '/api/expenses', 'owner', ({ q }) => api.expenses.list(q)],
+    ['GET', '/api/expense-categories', 'owner', () => api.expenses.categories()],
+    ['POST', '/api/expenses', 'owner', ({ body }) => api.expenses.create(body)],
+    ['PUT', '/api/expenses/:id', 'owner', ({ p, body }) => api.expenses.update(p.id, body)],
+    ['DELETE', '/api/expenses/:id', 'owner', ({ p }) => api.expenses.remove(p.id)],
+  ];
+  const routes = R.map(([method, pattern, access, handler]) => {
     const keys = [];
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '(\\d+)'; }) + '$');
-    return { method, re, keys, handler };
+    return { method, re, keys, access, handler };
   });
 
+  // Продавцу не показываем закупочные цены и себестоимость
+  function hideCost(user, data) {
+    if (user.role === 'owner') return data;
+    const strip = (o) => { if (o && typeof o === 'object') { delete o.cost; delete o.cost_total; if (Array.isArray(o.items)) o.items.forEach(strip); } return o; };
+    return Array.isArray(data) ? data.map(strip) : strip(data);
+  }
+
   const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json' };
+  const SECURITY_HEADERS = { 'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'same-origin' };
+
+  function setCookie(res, token, maxAgeSec) {
+    const secure = process.env.COOKIE_SECURE === '1' ? '; Secure' : '';
+    res.setHeader('Set-Cookie', `${COOKIE}=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${secure}`);
+  }
+  function withCookie(res, { user, token }) {
+    setCookie(res, token, auth.SESSION_DAYS * 86400);
+    return { user };
+  }
+  const readCookie = (req) => {
+    const m = (req.headers.cookie || '').match(new RegExp(`(?:^|;\\s*)${COOKIE}=([a-f0-9]{64})`));
+    return m ? m[1] : null;
+  };
 
   const send = (res, status, data, type = 'application/json; charset=utf-8', extra = {}) => {
     const body = typeof data === 'string' ? data : JSON.stringify(data);
-    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...extra });
+    res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', ...SECURITY_HEADERS, ...extra });
     res.end(body);
   };
 
@@ -72,22 +127,47 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
     req.on('error', reject);
   });
 
+  const requireAccess = (access, user) => {
+    if (access === 'public') return;
+    if (!user) throw new HttpError(401, 'Требуется вход в систему');
+    if (access === 'owner' && user.role !== 'owner') throw new HttpError(403, 'Недостаточно прав: раздел доступен только владельцу');
+  };
+
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     try {
       if (url.pathname.startsWith('/api/')) {
+        const token = readCookie(req);
+        const user = auth.userByToken(token);
+        // Защита от CSRF: изменяющие запросы принимаются только как JSON
+        if (!['GET', 'HEAD'].includes(req.method) && !String(req.headers['content-type'] || '').startsWith('application/json')) {
+          throw new HttpError(415, 'Ожидается JSON');
+        }
+
         const exp = url.pathname.match(/^\/api\/export\/(\w+)\.csv$/);
         if (exp && req.method === 'GET') {
+          requireAccess('owner', user);
           return send(res, 200, api.exportCsv(exp[1]), 'text/csv; charset=utf-8',
             { 'Content-Disposition': `attachment; filename="${exp[1]}.csv"` });
         }
+        if (url.pathname === '/api/backup' && req.method === 'GET') {
+          requireAccess('owner', user);
+          const tmp = path.join(path.dirname(dbFile === ':memory:' ? DB_FILE : dbFile), `backup-${Date.now()}.db`);
+          db.exec(`VACUUM INTO '${tmp.replace(/'/g, "''")}'`);
+          const data = fs.readFileSync(tmp); fs.unlinkSync(tmp);
+          const stamp = new Date().toISOString().slice(0, 10);
+          res.writeHead(200, { 'Content-Type': 'application/octet-stream', 'Content-Disposition': `attachment; filename="business-${stamp}.db"`, ...SECURITY_HEADERS });
+          return res.end(data);
+        }
+
         for (const r of routes) {
           if (r.method !== req.method) continue;
           const m = url.pathname.match(r.re);
           if (!m) continue;
-          const params = Object.fromEntries(r.keys.map((k, i) => [k, Number(m[i + 1])]));
+          requireAccess(r.access, user);
+          const p = Object.fromEntries(r.keys.map((k, i) => [k, Number(m[i + 1])]));
           const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req) : {};
-          const result = r.handler(params, Object.fromEntries(url.searchParams), body);
+          const result = r.handler({ p, q: Object.fromEntries(url.searchParams), body, user, token, res, ip: req.socket.remoteAddress || '' });
           return send(res, req.method === 'POST' ? 201 : 200, result);
         }
         throw new HttpError(404, 'Метод API не найден');
@@ -97,21 +177,26 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
       let file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(url.pathname)));
       if (!file.startsWith(PUBLIC_DIR)) throw new HttpError(403, 'Доступ запрещён');
       if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(PUBLIC_DIR, 'index.html');
-      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream' });
+      res.writeHead(200, { 'Content-Type': MIME[path.extname(file)] || 'application/octet-stream', ...SECURITY_HEADERS });
       fs.createReadStream(file).pipe(res);
     } catch (e) {
       const status = e instanceof HttpError ? e.status : 500;
       if (status === 500) console.error(e);
-      send(res, status, { error: status === 500 ? 'Внутренняя ошибка сервера' : e.message });
+      if (!res.headersSent) send(res, status, { error: status === 500 ? 'Внутренняя ошибка сервера' : e.message });
+      else res.end();
     }
   });
   server.db = db;
+  server.api = api;
+  server.auth = auth;
   return server;
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  createServer().listen(PORT, () => {
+  const server = createServer();
+  server.listen(PORT, HOST, () => {
     console.log(`Бизнес-система запущена: http://localhost:${PORT}`);
     console.log(`База данных: ${DB_FILE}`);
+    if (server.auth.needsSetup()) console.log('Первый запуск: откройте сайт и создайте учётную запись владельца.');
   });
 }

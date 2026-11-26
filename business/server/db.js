@@ -9,7 +9,18 @@ export function openDb(file) {
   const db = new DatabaseSync(file);
   db.exec('PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;');
   db.exec(SCHEMA);
+  migrate(db);
   return { db, isNew };
+}
+
+// Добавляет колонки, которых нет в базах, созданных предыдущими версиями
+function migrate(db) {
+  const addColumn = (table, column, def) => {
+    const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+    if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${def}`);
+  };
+  addColumn('sales', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
+  addColumn('sales', 'prepaid', 'REAL NOT NULL DEFAULT 0');
 }
 
 const SCHEMA = `
@@ -87,6 +98,61 @@ CREATE TABLE IF NOT EXISTS preorders (
   created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+CREATE TABLE IF NOT EXISTS users (
+  id            INTEGER PRIMARY KEY AUTOINCREMENT,
+  username      TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  name          TEXT NOT NULL,
+  role          TEXT NOT NULL DEFAULT 'seller' CHECK (role IN ('owner','seller')),
+  password_hash TEXT NOT NULL,
+  active        INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  token      TEXT PRIMARY KEY,
+  user_id    INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS suppliers (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  name       TEXT NOT NULL,
+  phone      TEXT DEFAULT '',
+  email      TEXT DEFAULT '',
+  notes      TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+-- Закупки у поставщиков: черновик → принята на склад (или отменена)
+CREATE TABLE IF NOT EXISTS purchases (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  supplier_id INTEGER REFERENCES suppliers(id) ON DELETE SET NULL,
+  status      TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','received','cancelled')),
+  total       REAL NOT NULL DEFAULT 0,
+  note        TEXT DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  received_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS purchase_items (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  purchase_id INTEGER NOT NULL REFERENCES purchases(id) ON DELETE CASCADE,
+  product_id  INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  name        TEXT NOT NULL,
+  qty         REAL NOT NULL,
+  cost        REAL NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS expenses (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  date       TEXT NOT NULL,
+  category   TEXT NOT NULL DEFAULT 'Прочее',
+  amount     REAL NOT NULL,
+  note       TEXT DEFAULT '',
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
 CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at);
 CREATE INDEX IF NOT EXISTS idx_items_sale ON sale_items(sale_id);
 CREATE INDEX IF NOT EXISTS idx_mov_product ON stock_movements(product_id);

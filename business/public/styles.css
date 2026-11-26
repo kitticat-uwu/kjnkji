@@ -1,3 +1,4 @@
+[hidden] { display: none !important; }
 :root {
   --bg: #f4f5f2;
   --surface: #ffffff;
@@ -129,9 +130,18 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent-soft
 .segmented button.on { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
 .alert { padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); margin-bottom: 14px; }
 
+.sidebar { display: flex; flex-direction: column; }
+.me { margin-top: auto; padding: 12px 10px 0; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.auth { position: fixed; inset: 0; background: var(--bg); display: flex; align-items: center; justify-content: center; padding: 16px; z-index: 15; }
+.auth[hidden] { display: none; }
+.auth-card { width: min(400px, 100%); padding: 24px; }
+.auth-card h1 { margin-bottom: 4px; }
+body.auth-mode .layout { visibility: hidden; }
+
 @media (max-width: 900px) {
   .layout { grid-template-columns: minmax(0, 1fr); }
   .sidebar { position: static; height: auto; padding: 10px 12px; min-width: 0; }
+  .me { margin-top: 8px; padding: 8px 4px 0; }
   .kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
   .chart { height: 180px; }
   .cart-line { grid-template-columns: 1fr 60px 84px 24px; }

@@ -12,17 +12,21 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark"></span><span id="brand-name">Мой бизнес</span></div>
       <nav class="nav">
-        <a href="#/dashboard" data-route="dashboard">Дашборд</a>
+        <a href="#/dashboard" data-route="dashboard" data-owner>Дашборд</a>
         <a href="#/pos" data-route="pos">Новая продажа</a>
         <a href="#/sales" data-route="sales">Продажи</a>
         <a href="#/products" data-route="products">Товары и склад <span class="badge" id="low-badge" hidden></span></a>
         <a href="#/customers" data-route="customers">Клиенты</a>
         <a href="#/preorders" data-route="preorders">Предзаказы <span class="badge" id="pre-badge" hidden></span></a>
+        <a href="#/purchases" data-route="purchases" data-owner>Закупки <span class="badge" id="re-badge" hidden></span></a>
+        <a href="#/expenses" data-route="expenses" data-owner>Расходы</a>
         <a href="#/settings" data-route="settings">Настройки</a>
       </nav>
+      <div class="me"><div id="me"></div><button class="sm" id="logout">Выйти</button></div>
     </aside>
     <main class="main" id="view"></main>
   </div>
+  <div class="auth" id="auth" hidden></div>
   <div class="modal-backdrop" id="modal" hidden>
     <div class="modal" role="dialog" aria-modal="true">
       <div class="modal-head"><h3 id="modal-title"></h3><button class="icon-btn" data-close aria-label="Закрыть">×</button></div>
