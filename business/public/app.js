@@ -25,6 +25,7 @@ async function api(path, { method = 'GET', body } = {}) {
     method, headers: method === 'GET' ? {} : { 'Content-Type': 'application/json' },
     body: method === 'GET' ? undefined : JSON.stringify(body || {}),
   });
+  if (!String(res.headers.get('content-type') || '').includes('application/json')) throw new Error('NO_SERVER');
   const data = await res.json().catch(() => ({}));
   if (res.status === 401 && !path.startsWith('/auth/')) { state.user = null; showAuth(); throw new Error('Сессия истекла, войдите снова'); }
   if (!res.ok) throw new Error(data.error || `Ошибка ${res.status}`);
@@ -37,7 +38,7 @@ function toast(msg, type = '') {
   $('#toasts').append(el);
   setTimeout(() => el.remove(), 3500);
 }
-const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { toast(e.message, 'error'); } };
+const guard = (fn) => async (...a) => { try { await fn(...a); } catch (e) { if (e.message === 'NO_SERVER') showNoServer(); else toast(e.message, 'error'); } };
 
 // ---------- Модальное окно ----------
 const modal = $('#modal');
@@ -906,5 +907,22 @@ $('#logout').onclick = guard(async () => {
   try {
     const me = await api('/auth/me');
     if (me.user) await startApp(me.user); else showAuth();
-  } catch (e) { view.innerHTML = `<div class="card empty">Не удалось связаться с сервером: ${esc(e.message)}</div>`; }
+  } catch (e) { showNoServer(); }
 })();
+
+// Страница открыта не через сервер программы (двойной щелчок по index.html, Live Server в VS Code и т.п.)
+function showNoServer() {
+  document.body.classList.add('auth-mode');
+  const screen = $('#auth');
+  screen.hidden = false;
+  screen.innerHTML = `
+    <div class="auth-card card" style="width:min(560px,100%)">
+      <h1>Сервер программы не запущен</h1>
+      <p>Эту страницу нельзя открывать напрямую как файл или через Live Server: ей нужен сервер программы, который хранит данные.</p>
+      <ol style="padding-left:20px;line-height:1.7">
+        <li>Установите Node.js версии 22 или новее с <a href="https://nodejs.org" target="_blank" rel="noopener">nodejs.org</a> (кнопка LTS).</li>
+        <li>Откройте папку <code>business</code> и дважды щёлкните <code>start.bat</code>. Не закрывайте чёрное окно, пока работаете.</li>
+        <li>Сайт откроется сам по адресу <a href="http://localhost:3000">http://localhost:3000</a>.</li>
+      </ol>
+    </div>`;
+}
