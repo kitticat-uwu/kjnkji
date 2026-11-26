@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Интернет-магазин</title>
+  <meta name="description" content="Каталог товаров, заказ онлайн с доставкой или самовывозом">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%23165c4b'/><path d='M9 12h14l-1.5 9h-11z M12 12a4 4 0 0 1 8 0' stroke='white' stroke-width='2.2' fill='none' stroke-linejoin='round'/></svg>">
+  <link rel="stylesheet" href="/shop.css">
+</head>
+<body>
+  <header class="top">
+    <div class="wrap top-row">
+      <a class="logo" href="#/"><span class="logo-mark"></span><span id="shop-name">Магазин</span></a>
+      <div class="search-box"><input id="search" type="search" placeholder="Поиск товаров" aria-label="Поиск товаров"></div>
+      <nav class="top-actions">
+        <a href="#/track" class="link-btn">Мой заказ</a>
+        <button class="cart-btn" id="cart-btn" aria-label="Корзина">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="10" cy="20" r="1.5" fill="currentColor"/><circle cx="17" cy="20" r="1.5" fill="currentColor"/></svg>
+          <span>Корзина</span><b id="cart-count" hidden>0</b>
+        </button>
+      </nav>
+    </div>
+  </header>
+  <main id="page" class="wrap"></main>
+  <footer class="foot"><div class="wrap" id="foot"></div></footer>
+
+  <div class="drawer-backdrop" id="drawer" hidden>
+    <aside class="drawer" role="dialog" aria-modal="true" aria-label="Корзина">
+      <div class="drawer-head"><h2 id="drawer-title">Корзина</h2><button class="x" data-close aria-label="Закрыть">×</button></div>
+      <div class="drawer-body" id="drawer-body"></div>
+    </aside>
+  </div>
+  <div class="modal-backdrop" id="modal" hidden><div class="modal" role="dialog" aria-modal="true" id="modal-body"></div></div>
+  <div class="toast" id="toast" hidden></div>
+  <script type="module" src="/shop.js"></script>
+</body>
+</html>
