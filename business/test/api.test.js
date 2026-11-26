@@ -112,3 +112,68 @@ test('расходы уменьшают чистую прибыль', () => {
   assert.equal(k.net_profit, 500);
   assert.throws(() => api.expenses.create({ amount: 0 }), /больше нуля/);
 });
+
+test('онлайн-заказ: резерв, клиент по телефону, выдача создаёт продажу', () => {
+  const api = fresh();
+  api.settings.update({ delivery_price: 20000, free_delivery_from: 0 });
+  const c = api.customers.create({ name: 'Иван', phone: '+998 90 111-22-33' });
+  const p = api.products.create({ name: 'Шлем', price: 100000, cost: 60000, stock: 3 });
+  assert.equal(api.shop.products()[0].available, 3);
+  assert.throws(() => api.shop.placeOrder({ name: 'И', phone: '901112233', items: [{ product_id: p.id, qty: 4 }] }), /только 3/);
+  const o = api.shop.placeOrder({ name: 'Иван', phone: '90 111 22 33', delivery: 'delivery', address: 'ул. 1', items: [{ product_id: p.id, qty: 2 }] });
+  assert.equal(o.customer_id, c.id, 'клиент найден по последним цифрам телефона');
+  assert.equal(o.total, 220000);
+  assert.equal(api.shop.products()[0].available, 1, 'товар отложен');
+  assert.equal(api.products.list()[0].reserved, 2);
+  assert.equal(api.products.get(p.id).stock, 3, 'склад не списан до выдачи');
+  assert.equal(api.shop.track(o.code, '+998901112233').status, 'new');
+  assert.throws(() => api.shop.track(o.code, '+998900000000'), /не найден/);
+  api.orders.setStatus(o.id, 'confirmed');
+  const done = api.orders.setStatus(o.id, 'shipped') && api.orders.setStatus(o.id, 'done');
+  assert.ok(done.sale_id);
+  const sale = api.sales.get(done.sale_id);
+  assert.equal(sale.channel, 'online');
+  assert.equal(sale.total, 220000);
+  assert.equal(sale.delivery, 20000);
+  assert.equal(api.products.get(p.id).stock, 1);
+  assert.equal(api.shop.products()[0].available, 1);
+  assert.throws(() => api.orders.setStatus(o.id, 'cancelled'), /закрыт/);
+});
+
+test('отменённый заказ освобождает товар; магазин можно выключить', () => {
+  const api = fresh();
+  const p = api.products.create({ name: 'Фонарь', price: 50, stock: 1 });
+  const o = api.shop.placeOrder({ name: 'А', phone: '+998 91 000 00 01', items: [{ product_id: p.id, qty: 1 }] });
+  assert.equal(api.shop.products()[0].available, 0);
+  api.orders.setStatus(o.id, 'cancelled');
+  assert.equal(api.shop.products()[0].available, 1);
+  api.settings.update({ shop_enabled: '0' });
+  assert.throws(() => api.shop.placeOrder({ name: 'А', phone: '+998 91 000 00 01', items: [{ product_id: p.id, qty: 1 }] }), /не принимает/);
+});
+
+test('продажа в долг и оплата долга', () => {
+  const api = fresh();
+  const c = api.customers.create({ name: 'Должник' });
+  const p = api.products.create({ name: 'Камера', price: 1000, stock: 5 });
+  assert.throws(() => api.sales.create({ items: [{ product_id: p.id, qty: 1 }], payment: 'debt' }), /выберите клиента/);
+  api.sales.create({ customer_id: c.id, items: [{ product_id: p.id, qty: 3 }], payment: 'debt' });
+  assert.equal(api.customers.get(c.id).debt, 3000);
+  api.customers.addPayment(c.id, { amount: 1200 });
+  assert.equal(api.customers.get(c.id).debt, 1800);
+  assert.equal(api.customers.list({ debtors: '1' }).length, 1);
+  assert.equal(api.dashboard({ days: 30 }).kpi.debt_total, 1800);
+});
+
+test('поиск по штрихкоду и токен Telegram не отдаётся', () => {
+  const api = fresh();
+  api.products.create({ name: 'Цепь', price: 10, stock: 1, barcode: '4780000000022', sku: 'PT-22' });
+  assert.equal(api.products.byCode('4780000000022').name, 'Цепь');
+  assert.equal(api.products.byCode('pt-22').name, 'Цепь');
+  assert.throws(() => api.products.byCode('000'), /не найден/);
+  api.settings.update({ telegram_bot_token: '123:secret', telegram_chat_id: '42' });
+  const s = api.settings.get();
+  assert.equal(s.telegram_bot_token, undefined);
+  assert.equal(s.telegram_bot_token_set, true);
+  api.settings.update({ telegram_bot_token: '' });
+  assert.equal(api.settings.get({ secrets: true }).telegram_bot_token, '123:secret', 'пустое поле не стирает токен');
+});

@@ -11,7 +11,25 @@ export function seedDemo(api) {
   const now = new Date();
   const ago = (days, h = 9) => { const d = new Date(now); d.setDate(d.getDate() - days); d.setHours(h, 0, 0, 0); return d; };
 
-  api.settings.update({ business_name: 'Веломагазин «Педаль»', currency: 'сум' });
+  api.settings.update({
+    business_name: 'Веломагазин «Педаль»', currency: 'сум',
+    shop_about: 'Велосипеды, аксессуары и запчасти с гарантией. Соберём и настроим велосипед перед выдачей.',
+    shop_phone: '+998 90 123-45-67', shop_address: 'Ташкент, ул. Примерная, 1', shop_hours: 'Ежедневно 10:00–20:00',
+    delivery_enabled: '1', delivery_price: '30000', free_delivery_from: '1000000',
+  });
+  const descriptions = {
+    'BK-001': 'Горный хардтейл на колёсах 29". Гидравлические дисковые тормоза, трансмиссия 2×9, воздушная вилка.',
+    'BK-002': 'Городской гибрид для поездок по городу и паркам. Дисковые тормоза, удобная посадка.',
+    'BK-003': 'Гравийный велосипед на группе Shimano GRX 600. Для дальних поездок по асфальту и грунту.',
+    'BK-004': 'Надёжный горный велосипед для начинающих: 29", алюминиевая рама, дисковые тормоза.',
+    'AC-010': 'Шлем с системой MIPS для защиты от вращательных ударов. Регулировка размера.',
+    'AC-011': 'Яркий передний фонарь 800 люмен, зарядка по USB-C, 5 режимов.',
+    'AC-012': 'Прочный U-образный замок с ключом и креплением на раму.',
+    'AC-013': 'Лёгкий алюминиевый флягодержатель, подходит для стандартных фляг.',
+    'PT-020': 'Велокамера 29" с ниппелем Presta.',
+    'PT-021': 'Универсальная MTB-покрышка с отличным сцеплением на грунте.',
+    'PT-022': 'Цепь для 11-скоростных трансмиссий Shimano.',
+  };
 
   // Цены в сумах: [артикул, название, категория, цена, закупка, начальная поставка, мин. остаток]
   const productsData = [
@@ -28,7 +46,8 @@ export function seedDemo(api) {
     ['PT-022', 'Цепь Shimano CN-HG601 11 ск.', 'Запчасти', 441000, 266000, 22, 6],
   ];
   const products = productsData.map(([sku, name, category, price, cost, , min_stock]) =>
-    api.products.create({ sku, name, category, price, cost, stock: 0, min_stock, unit: 'шт' }));
+    api.products.create({ sku, name, category, price, cost, stock: 0, min_stock, unit: 'шт',
+      description: descriptions[sku], barcode: `478000${sku.replace(/\D/g, '').padStart(7, '0')}` }));
 
   const velo = api.suppliers.create({ name: 'ООО «VeloOpt»', phone: '+998 71 200-10-10', email: 'sales@velo-opt.example', notes: 'Велосипеды, оплата по факту' });
   const parts = api.suppliers.create({ name: 'ИП «Запчасти Сервис»', phone: '+998 90 123-45-67', notes: 'Запчасти и аксессуары, доставка 2–3 дня' });
@@ -57,11 +76,13 @@ export function seedDemo(api) {
       const lines = new Map();
       const count = 1 + Math.floor(rnd() * 2.2);
       for (let j = 0; j < count; j++) { const p = pick(pool); lines.set(p.id, (lines.get(p.id) || 0) + 1); }
+      const online = rnd() < 0.2;
       try {
         api.sales.create({
-          customer_id: rnd() < 0.6 ? pick(customers).id : null,
+          customer_id: online || rnd() < 0.6 ? pick(customers).id : null,
           items: [...lines].map(([product_id, qty]) => ({ product_id, qty })),
           payment: pick(['card', 'card', 'cash', 'transfer']), created_at: stamp(d),
+          channel: online ? 'online' : 'store', note: online ? 'Онлайн-заказ' : '',
         });
       } catch { /* закончился товар — пропускаем */ }
     }
@@ -84,6 +105,16 @@ export function seedDemo(api) {
     api.expenses.create({ date: day(ago(m * 30 + 12)), category: 'Реклама', amount: 1200000, note: 'Instagram, таргет' });
   }
   api.expenses.create({ date: day(ago(20)), category: 'Доставка', amount: 350000, note: 'Доставка поставки' });
+
+  // Продажа в долг и частичная оплата
+  api.sales.create({ customer_id: customers[6].id, items: [{ product_id: products[9].id, qty: 2 }, { product_id: products[8].id, qty: 2 }], payment: 'debt', note: 'Отдаст до конца месяца', created_at: stamp(ago(6, 15)) });
+  api.customers.addPayment(customers[6].id, { amount: 500000, note: 'Частичная оплата наличными' });
+
+  // Онлайн-заказы из интернет-магазина
+  api.shop.placeOrder({ name: 'Бобур Рашидов', phone: '+998 93 555-12-34', delivery: 'delivery', address: 'Ташкент, Юнусабад, 4-й квартал, дом 12, кв. 5', payment: 'cash',
+    items: [{ product_id: products[5].id, qty: 1 }, { product_id: products[6].id, qty: 1 }], comment: 'Позвоните за час до доставки' });
+  const o2 = api.shop.placeOrder({ name: 'Мадина Юсупова', phone: customers[1].phone, delivery: 'pickup', payment: 'card', items: [{ product_id: products[7].id, qty: 2 }] });
+  api.orders.setStatus(o2.id, 'ready');
 
   // Предзаказы
   const due = (days) => { const d = new Date(now); d.setDate(d.getDate() + days); return day(d); };

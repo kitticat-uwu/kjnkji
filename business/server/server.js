@@ -7,6 +7,8 @@ import { openDb } from './db.js';
 import { createApi, HttpError } from './api.js';
 import { createAuth } from './auth.js';
 import { seedDemo } from './seed.js';
+import { sendTelegram, orderMessage } from './notify.js';
+import crypto from 'node:crypto';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PUBLIC_DIR = path.join(__dirname, '..', 'public');
@@ -20,6 +22,41 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
   const api = createApi(db);
   const auth = createAuth(db);
   if (isNew && demo) seedDemo(api);
+  const DATA_DIR = path.dirname(dbFile === ':memory:' ? DB_FILE : dbFile);
+  const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+
+  // Ограничение частоты заказов с одного адреса (защита от спама)
+  const orderHits = new Map();
+  const limitOrders = (ip) => {
+    const now = Date.now();
+    const hits = (orderHits.get(ip) || []).filter((t) => now - t < 3600000);
+    if (hits.length >= 10) throw new HttpError(429, 'Слишком много заказов. Позвоните нам, пожалуйста');
+    hits.push(now); orderHits.set(ip, hits);
+  };
+  const notifyOrder = (order) => {
+    const s = api.settings.get({ secrets: true });
+    if (!s.telegram_bot_token || !s.telegram_chat_id) return;
+    sendTelegram(s.telegram_bot_token, s.telegram_chat_id, orderMessage(order, s.currency))
+      .catch((e) => console.error('Telegram:', e.message));
+  };
+
+  // Загрузка фото товара: data URL (jpeg/png/webp) → файл в data/uploads
+  const saveImage = (productId, dataUrl) => {
+    const m = String(dataUrl || '').match(/^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/=]+)$/);
+    if (!m) throw new HttpError(400, 'Поддерживаются изображения JPG, PNG или WEBP');
+    const buf = Buffer.from(m[2], 'base64');
+    if (buf.length > 3 * 1024 * 1024) throw new HttpError(413, 'Фото больше 3 МБ, уменьшите его');
+    fs.mkdirSync(UPLOAD_DIR, { recursive: true });
+    const file = `p${productId}-${crypto.randomBytes(6).toString('hex')}.${m[1] === 'jpeg' ? 'jpg' : m[1]}`;
+    fs.writeFileSync(path.join(UPLOAD_DIR, file), buf);
+    const { old } = api.products.setImage(productId, `/uploads/${file}`);
+    removeUpload(old);
+    return api.products.get(productId);
+  };
+  const removeUpload = (url) => {
+    const m = String(url || '').match(/^\/uploads\/([\w.-]+)$/);
+    if (m) fs.rm(path.join(UPLOAD_DIR, m[1]), { force: true }, () => {});
+  };
 
   // Маршруты: [метод, шаблон, доступ, обработчик(ctx)]. Доступ: 'public' | 'user' (любой сотрудник) | 'owner'
   const R = [
@@ -35,6 +72,31 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
 
     ['GET', '/api/settings', 'user', () => api.settings.get()],
     ['PUT', '/api/settings', 'owner', ({ body }) => api.settings.update(body)],
+    ['POST', '/api/settings/telegram-test', 'owner', async () => {
+      const s = api.settings.get({ secrets: true });
+      try { await sendTelegram(s.telegram_bot_token, s.telegram_chat_id, `✅ ${s.business_name}: уведомления о заказах подключены`); }
+      catch (e) { throw new HttpError(400, `Не удалось отправить: ${e.message}`); }
+      return { ok: true };
+    }],
+
+    // Интернет-магазин (без входа)
+    ['GET', '/api/shop/info', 'public', () => api.shop.info()],
+    ['GET', '/api/shop/products', 'public', () => api.shop.products()],
+    ['POST', '/api/shop/orders', 'public', ({ body, ip }) => {
+      limitOrders(ip);
+      const order = api.shop.placeOrder(body);
+      notifyOrder(order);
+      return { code: order.code, total: order.total };
+    }],
+    ['POST', '/api/shop/track', 'public', ({ body }) => api.shop.track(body.code, body.phone)],
+
+    // Онлайн-заказы в админке
+    ['GET', '/api/orders', 'user', ({ q }) => api.orders.list(q)],
+    ['GET', '/api/orders/:id', 'user', ({ p }) => api.orders.get(p.id)],
+    ['POST', '/api/orders/:id/status', 'user', ({ p, body, user }) => {
+      if (body.status === 'cancelled' && user.role !== 'owner') throw new HttpError(403, 'Отменить заказ может только владелец');
+      return api.orders.setStatus(p.id, body.status, user.id);
+    }],
     ['GET', '/api/dashboard', 'owner', ({ q }) => api.dashboard(q)],
     ['GET', '/api/reorder', 'owner', ({ q }) => api.reorder(q)],
 
@@ -43,9 +105,13 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
     ['GET', '/api/customers/:id', 'user', ({ p }) => api.customers.get(p.id)],
     ['PUT', '/api/customers/:id', 'user', ({ p, body }) => api.customers.update(p.id, body)],
     ['DELETE', '/api/customers/:id', 'owner', ({ p }) => api.customers.remove(p.id)],
+    ['POST', '/api/customers/:id/payments', 'user', ({ p, body }) => api.customers.addPayment(p.id, body)],
 
     ['GET', '/api/products', 'user', ({ q, user }) => hideCost(user, api.products.list(q))],
+    ['GET', '/api/products/by-code', 'user', ({ q, user }) => hideCost(user, api.products.byCode(q.code))],
     ['POST', '/api/products', 'owner', ({ body }) => api.products.create(body)],
+    ['POST', '/api/products/:id/image', 'owner', ({ p, body }) => saveImage(p.id, body.data)],
+    ['DELETE', '/api/products/:id/image', 'owner', ({ p }) => { const { old } = api.products.setImage(p.id, ''); removeUpload(old); return api.products.get(p.id); }],
     ['GET', '/api/products/:id', 'user', ({ p, user }) => hideCost(user, api.products.get(p.id))],
     ['PUT', '/api/products/:id', 'owner', ({ p, body }) => api.products.update(p.id, body)],
     ['DELETE', '/api/products/:id', 'owner', ({ p }) => api.products.remove(p.id)],
@@ -116,9 +182,9 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
     res.end(body);
   };
 
-  const readBody = (req) => new Promise((resolve, reject) => {
+  const readBody = (req, limit = 1e6) => new Promise((resolve, reject) => {
     let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > 1e6) { reject(new HttpError(413, 'Слишком большой запрос')); req.destroy(); } else chunks.push(c); });
+    req.on('data', (c) => { size += c.length; if (size > limit) { reject(new HttpError(413, 'Слишком большой запрос')); req.destroy(); } else chunks.push(c); });
     req.on('end', () => {
       if (!chunks.length) return resolve({});
       try { resolve(JSON.parse(Buffer.concat(chunks).toString('utf8'))); }
@@ -166,13 +232,27 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
           if (!m) continue;
           requireAccess(r.access, user);
           const p = Object.fromEntries(r.keys.map((k, i) => [k, Number(m[i + 1])]));
-          const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req) : {};
-          const result = r.handler({ p, q: Object.fromEntries(url.searchParams), body, user, token, res, ip: req.socket.remoteAddress || '' });
+          const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req, url.pathname.endsWith('/image') ? 5e6 : 1e6) : {};
+          const result = await r.handler({ p, q: Object.fromEntries(url.searchParams), body, user, token, res, ip: req.socket.remoteAddress || '' });
           return send(res, req.method === 'POST' ? 201 : 200, result);
         }
         throw new HttpError(404, 'Метод API не найден');
       }
 
+      // Фото товаров
+      const up = url.pathname.match(/^\/uploads\/([\w.-]+)$/);
+      if (up) {
+        const f = path.join(UPLOAD_DIR, up[1]);
+        if (!fs.existsSync(f)) throw new HttpError(404, 'Нет файла');
+        const ext = path.extname(f).slice(1);
+        res.writeHead(200, { 'Content-Type': `image/${ext === 'jpg' ? 'jpeg' : ext}`, 'Cache-Control': 'public, max-age=86400', ...SECURITY_HEADERS });
+        return fs.createReadStream(f).pipe(res);
+      }
+      // Интернет-магазин для покупателей
+      if (url.pathname === '/shop' || url.pathname === '/shop/') {
+        res.writeHead(200, { 'Content-Type': MIME['.html'], ...SECURITY_HEADERS });
+        return fs.createReadStream(path.join(PUBLIC_DIR, 'shop.html')).pipe(res);
+      }
       // Статические файлы сайта
       let file = path.normalize(path.join(PUBLIC_DIR, decodeURIComponent(url.pathname)));
       if (!file.startsWith(PUBLIC_DIR)) throw new HttpError(403, 'Доступ запрещён');
@@ -196,6 +276,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const server = createServer();
   server.listen(PORT, HOST, () => {
     console.log(`Бизнес-система запущена: http://localhost:${PORT}`);
+    console.log(`Интернет-магазин для покупателей: http://localhost:${PORT}/shop`);
     console.log(`База данных: ${DB_FILE}`);
     if (server.auth.needsSetup()) console.log('Первый запуск: откройте сайт и создайте учётную запись владельца.');
   });

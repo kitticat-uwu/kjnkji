@@ -69,11 +69,39 @@ const statusPill = {
   done: '<span class="pill ok">Выдан</span>',
   cancelled: '<span class="pill">Отменён</span>',
 };
-const paymentName = { cash: 'Наличные', card: 'Карта', transfer: 'Перевод' };
+const paymentName = { cash: 'Наличные', card: 'Карта', transfer: 'Перевод', debt: 'В долг', online: 'Онлайн' };
+const orderStatus = {
+  new: '<span class="pill warn">Новый</span>', confirmed: '<span class="pill accent">Подтверждён</span>', ready: '<span class="pill accent">Собран</span>',
+  shipped: '<span class="pill accent">В доставке</span>', done: '<span class="pill ok">Выполнен</span>', cancelled: '<span class="pill">Отменён</span>',
+};
+// Миниатюра товара: фото или цветная заглушка с инициалами
+function thumb(p, size = 40) {
+  if (p.image) return `<img class="thumb" src="${esc(p.image)}" alt="" style="width:${size}px;height:${size}px" loading="lazy">`;
+  let h = 0; for (const ch of p.name || '') h = (h * 31 + ch.charCodeAt(0)) % 360;
+  const ini = (p.name || '?').split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w[0])).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  return `<span class="thumb ph" style="width:${size}px;height:${size}px;background:hsl(${h} 38% 90%);color:hsl(${h} 35% 30%);font-size:${Math.round(size / 2.8)}px">${esc(ini)}</span>`;
+}
+// Уменьшаем фото в браузере перед загрузкой (до 1200 px, JPEG)
+function readImage(file, max = 1200) {
+  return new Promise((resolve, reject) => {
+    if (!/^image\//.test(file.type)) return reject(new Error('Выберите файл изображения'));
+    const img = new Image();
+    img.onload = () => {
+      const k = Math.min(1, max / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', 0.86));
+    };
+    img.onerror = () => reject(new Error('Не удалось прочитать изображение'));
+    img.src = URL.createObjectURL(file);
+  });
+}
 const movementName = { in: 'Приход', out: 'Списание', sale: 'Продажа', return: 'Возврат', adjust: 'Инвентаризация' };
 
 // ---------- Навигация ----------
-const routes = { dashboard: renderDashboard, pos: renderPos, sales: renderSales, products: renderProducts, customers: renderCustomers, preorders: renderPreorders, purchases: renderPurchases, expenses: renderExpenses, settings: renderSettings };
+const routes = { dashboard: renderDashboard, orders: renderOrders, pos: renderPos, sales: renderSales, products: renderProducts, customers: renderCustomers, preorders: renderPreorders, purchases: renderPurchases, expenses: renderExpenses, settings: renderSettings };
 const OWNER_ROUTES = ['dashboard', 'purchases', 'expenses'];
 async function router() {
   const [name, id] = location.hash.replace(/^#\/?/, '').split('/');
@@ -88,11 +116,13 @@ window.addEventListener('hashchange', router);
 
 async function refreshBadges() {
   try {
-    const [low, pre, re] = await Promise.all([api('/products?low=1'), api('/preorders?status=active'), isOwner() ? api('/reorder') : []]);
+    const [low, pre, re, ord] = await Promise.all([api('/products?low=1'), api('/preorders?status=active'), isOwner() ? api('/reorder') : [], api('/orders?status=new')]);
     const set = (el, n, title) => { el.hidden = !n; el.textContent = n; el.title = title; };
     set($('#low-badge'), low.length, 'Товары с низким остатком');
     set($('#pre-badge'), pre.length, 'Активные предзаказы');
     set($('#re-badge'), re.length, 'Товары, которые пора дозаказать');
+    set($('#ord-badge'), ord.length, 'Новые онлайн-заказы');
+    document.title = `${ord.length ? `(${ord.length}) ` : ''}${state.settings.business_name} · Управление`;
   } catch { /* не критично */ }
 }
 
@@ -150,6 +180,8 @@ async function renderDashboard() {
       <div class="card kpi"><div class="label">Продаж</div><div class="value">${k.count}</div>${changeTag(k.count_change, 'к прошлому периоду')}</div>
       <div class="card kpi"><div class="label">Средний чек</div><div class="value">${kmoney(k.avg_check)}</div><div class="sub">Сегодня: ${kmoney(k.today_revenue)} (${k.today_count})</div></div>
       <div class="card kpi"><div class="label">Склад по закупке</div><div class="value">${kmoney(k.stock_cost)}</div><div class="sub">По ценам продажи: ${kmoney(k.stock_retail)}</div></div>
+      <div class="card kpi"><div class="label">Онлайн-продажи</div><div class="value">${kmoney((d.by_channel.find((c) => c.channel === 'online') || {}).revenue)}</div><div class="sub"><a href="#/orders">Новых заказов: ${k.online_new}</a></div></div>
+      <div class="card kpi"><div class="label">Долги клиентов</div><div class="value ${k.debt_total > 0 ? 'down' : ''}">${kmoney(k.debt_total)}</div><div class="sub"><a href="#/customers/debtors">Должники</a></div></div>
     </div>
     <div class="grid two">
       <div class="card">
@@ -174,13 +206,17 @@ async function renderDashboard() {
         <div style="margin-top:8px"><a href="#/preorders">Все предзаказы →</a></div>
       </div>
       <div class="card">
+        <h2>Онлайн-заказы в работе</h2>
+        ${d.active_orders.length ? d.active_orders.map((o) => `<div class="list-item"><span><a href="#/orders/${o.id}">${esc(o.code)}</a> · ${esc(o.name)}<div class="muted small">${esc(o.items_text)}</div></span><span>${orderStatus[o.status]}</span></div>`).join('') + '<div style="margin-top:8px"><a href="#/orders">Все заказы →</a></div>' : '<div class="empty">Нет заказов в работе. <a href="/shop" target="_blank">Открыть магазин</a></div>'}
+      </div>
+      <div class="card">
         <h2>Лучшие клиенты</h2>
         ${d.top_customers.length ? d.top_customers.map((c) => `<div class="list-item"><a href="#/customers/${c.id}">${esc(c.name)}</a><span class="num">${money(c.revenue)} <span class="muted small">(${c.count})</span></span></div>`).join('') : '<div class="empty">Нет продаж клиентам</div>'}
       </div>
       <div class="card">
         <h2>Пора дозаказать</h2>
         <p class="muted small" style="margin-top:-6px">По скорости продаж за 30 дней, с учётом предзаказов и уже заказанного.</p>
-        ${d.reorder.length ? d.reorder.map((r) => `<div class="list-item"><span>${esc(r.name)}<div class="muted small">${r.stock - r.reserved <= 0 ? 'закончился' : `остаток ${qty(r.stock)}${r.days_left !== null ? `, хватит на ~${r.days_left} дн.` : ''}`}${r.reserved ? `, под предзаказ ${qty(r.reserved)}` : ''}</div></span><span class="pill ${r.urgent ? 'warn' : ''}">+${qty(r.suggest)} ${esc(r.unit)}</span></div>`).join('') + '<div style="margin-top:8px"><a href="#/purchases/reorder">Создать закупку →</a></div>' : '<div class="empty">Запасов хватает</div>'}
+        ${d.reorder.length ? d.reorder.map((r) => `<div class="list-item"><span>${esc(r.name)}<div class="muted small">${r.stock - r.reserved <= 0 ? 'закончился' : `остаток ${qty(r.stock)}${r.days_left !== null ? `, хватит на ~${r.days_left} дн.` : ''}`}${r.reserved ? `, отложено ${qty(r.reserved)}` : ''}</div></span><span class="pill ${r.urgent ? 'warn' : ''}">+${qty(r.suggest)} ${esc(r.unit)}</span></div>`).join('') + '<div style="margin-top:8px"><a href="#/purchases/reorder">Создать закупку →</a></div>' : '<div class="empty">Запасов хватает</div>'}
       </div>
       <div class="card">
         <h2>Расходы по статьям</h2>
@@ -211,9 +247,9 @@ async function renderProducts(id) {
     <div class="table-wrap" id="list"></div>`;
   const load = guard(async () => {
     const rows = await api(`/products?q=${encodeURIComponent($('#q').value)}&low=${$('#low').checked ? 1 : ''}`);
-    $('#list').innerHTML = rows.length ? `<table><thead><tr><th>Артикул</th><th>Название</th><th>Категория</th><th class="num">Цена</th>${isOwner() ? '<th class="num">Закупка</th>' : ''}<th class="num">Остаток</th><th class="num">Мин.</th><th class="num">В предзаказах</th>${isOwner() ? '<th></th>' : ''}</tr></thead><tbody>
+    $('#list').innerHTML = rows.length ? `<table><thead><tr><th></th><th>Артикул</th><th>Название</th><th>Категория</th><th class="num">Цена</th>${isOwner() ? '<th class="num">Закупка</th>' : ''}<th class="num">Остаток</th><th class="num">Мин.</th><th class="num">Отложено</th>${isOwner() ? '<th></th>' : ''}</tr></thead><tbody>
       ${rows.map((p) => `<tr class="clickable" data-id="${p.id}">
-        <td class="muted">${esc(p.sku)}</td><td>${esc(p.name)}</td><td>${esc(p.category)}</td>
+        <td style="width:48px">${thumb(p)}</td><td class="muted">${esc(p.sku)}</td><td>${esc(p.name)}${p.online ? '' : ' <span class="pill" title="Не показывается в интернет-магазине">не в магазине</span>'}</td><td>${esc(p.category)}</td>
         <td class="num">${money(p.price)}</td>${isOwner() ? `<td class="num muted">${money(p.cost)}</td>` : ''}
         <td class="num">${p.stock <= 0 ? '<span class="pill danger">Нет</span>' : p.stock <= p.min_stock ? `<span class="pill warn">${qty(p.stock)} ${esc(p.unit)}</span>` : `${qty(p.stock)} ${esc(p.unit)}`}</td>
         <td class="num muted">${qty(p.min_stock)}</td><td class="num">${p.reserved ? qty(p.reserved) : '<span class="muted">—</span>'}</td>
@@ -241,6 +277,9 @@ function productForm(p, onSaved) {
       ${p.id ? '' : `<label>Начальный остаток<input name="stock" type="number" step="any" min="0" value=""></label>`}
       <label>Мин. остаток (уведомление)<input name="min_stock" type="number" step="any" min="0" value="${esc(p.min_stock)}"></label>
       <label>Единица измерения<input name="unit" value="${esc(p.unit)}"></label>
+      <label>Штрихкод<input name="barcode" value="${esc(p.barcode)}" placeholder="Отсканируйте или введите"></label>
+      <label class="full">Описание для интернет-магазина<textarea name="description" rows="3">${esc(p.description)}</textarea></label>
+      <label class="full check"><input type="checkbox" name="online" value="1" ${p.online === 0 ? '' : 'checked'}> Показывать в интернет-магазине</label>
       <datalist id="cats"></datalist>
       <div class="full form-actions">${p.id ? '<button type="button" class="danger" data-del style="margin-right:auto">Удалить</button>' : ''}<button type="button" data-close>Отмена</button><button class="primary">Сохранить</button></div>
     </form>`);
@@ -248,6 +287,7 @@ function productForm(p, onSaved) {
   $('form', body).onsubmit = guard(async (e) => {
     e.preventDefault();
     const data = formData(e.target);
+    data.online = data.online ? 1 : 0;
     if (p.id) await api(`/products/${p.id}`, { method: 'PUT', body: data }); else await api('/products', { method: 'POST', body: data });
     closeModal(); toast('Товар сохранён'); onSaved?.();
   });
@@ -283,6 +323,14 @@ async function stockDialog(id, onSaved) {
 async function productCard(id, onChanged) {
   const p = await api(`/products/${id}`);
   const body = openModal(p.name, `
+    <div class="product-head">
+      <div class="photo">${p.image ? `<img src="${esc(p.image)}" alt="">` : thumb(p, 120)}</div>
+      <div>
+        ${p.description ? `<p style="margin-top:0">${esc(p.description)}</p>` : '<p class="muted" style="margin-top:0">Описания нет</p>'}
+        <p class="muted small">${p.barcode ? `Штрихкод: ${esc(p.barcode)} · ` : ''}${p.online ? 'Показывается в интернет-магазине' : 'Скрыт из интернет-магазина'}</p>
+        ${isOwner() ? `<div class="toolbar"><label class="btn"><input type="file" accept="image/*" id="photo" hidden>${p.image ? 'Заменить фото' : 'Загрузить фото'}</label>${p.image ? '<button data-rmphoto>Удалить фото</button>' : ''}</div>` : ''}
+      </div>
+    </div>
     <div class="grid kpis" style="grid-template-columns:repeat(4,1fr)">
       <div class="kpi"><div class="label">Остаток</div><div class="value">${qty(p.stock)} <span class="small muted">${esc(p.unit)}</span></div></div>
       <div class="kpi"><div class="label">Цена</div><div class="value">${money(p.price)}</div></div>
@@ -297,6 +345,15 @@ async function productCard(id, onChanged) {
   if (isOwner()) {
     $('[data-edit]', body).onclick = () => productForm(p, onChanged);
     $('[data-stock]', body).onclick = () => stockDialog(id, onChanged);
+    $('#photo', body).onchange = guard(async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      toast('Загружаю фото…');
+      await api(`/products/${id}/image`, { method: 'POST', body: { data: await readImage(f) } });
+      toast('Фото сохранено'); onChanged?.(); productCard(id, onChanged);
+    });
+    $('[data-rmphoto]', body)?.addEventListener('click', guard(async () => {
+      await api(`/products/${id}/image`, { method: 'DELETE' }); toast('Фото удалено'); onChanged?.(); productCard(id, onChanged);
+    }));
   }
 }
 
@@ -304,20 +361,21 @@ async function productCard(id, onChanged) {
 async function renderCustomers(id) {
   view.innerHTML = `
     <div class="page-head"><h1>Клиенты</h1>
-      <div class="toolbar"><input class="search" id="q" placeholder="Поиск: имя, телефон, email">${isOwner() ? '<a class="btn" href="/api/export/customers.csv">Экспорт CSV</a>' : ''}<button class="primary" id="add">+ Клиент</button></div>
+      <div class="toolbar"><input class="search" id="q" placeholder="Поиск: имя, телефон, email"><label class="small muted check"><input type="checkbox" id="debtors" ${id === 'debtors' ? 'checked' : ''}> Только должники</label>${isOwner() ? '<a class="btn" href="/api/export/customers.csv">Экспорт CSV</a>' : ''}<button class="primary" id="add">+ Клиент</button></div>
     </div>
     <div class="table-wrap" id="list"></div>`;
   const load = guard(async () => {
-    const rows = await api(`/customers?q=${encodeURIComponent($('#q').value)}`);
-    $('#list').innerHTML = rows.length ? `<table><thead><tr><th>Имя</th><th>Телефон</th><th>Email</th><th class="num">Покупок</th><th class="num">Сумма</th><th>Последняя покупка</th><th>Заметки</th></tr></thead><tbody>
-      ${rows.map((c) => `<tr class="clickable" data-id="${c.id}"><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td class="num">${c.sales_count}</td><td class="num">${money(c.total_spent)}</td><td>${date(c.last_purchase)}</td><td class="muted small">${esc(c.notes)}</td></tr>`).join('')}
+    const rows = await api(`/customers?q=${encodeURIComponent($('#q').value)}&debtors=${$('#debtors').checked ? 1 : ''}`);
+    $('#list').innerHTML = rows.length ? `<table><thead><tr><th>Имя</th><th>Телефон</th><th>Email</th><th class="num">Долг</th><th class="num">Покупок</th><th class="num">Сумма</th><th>Последняя покупка</th><th>Заметки</th></tr></thead><tbody>
+      ${rows.map((c) => `<tr class="clickable" data-id="${c.id}"><td>${esc(c.name)}</td><td>${esc(c.phone)}</td><td>${esc(c.email)}</td><td class="num">${c.debt > 0 ? `<span class="pill danger">${money(c.debt)}</span>` : '<span class="muted">—</span>'}</td><td class="num">${c.sales_count}</td><td class="num">${money(c.total_spent)}</td><td>${date(c.last_purchase)}</td><td class="muted small">${esc(c.notes)}</td></tr>`).join('')}
     </tbody></table>` : '<div class="empty">Клиентов не найдено</div>';
     $$('tr[data-id]').forEach((tr) => (tr.onclick = () => customerCard(Number(tr.dataset.id), load)));
   });
   $('#q').oninput = debounce(load, 250);
+  $('#debtors').onchange = load;
   $('#add').onclick = () => customerForm(null, load);
   await load();
-  if (id) customerCard(Number(id), load);
+  if (id && id !== 'debtors') customerCard(Number(id), load);
 }
 
 function customerForm(c, onSaved) {
@@ -350,27 +408,42 @@ async function customerCard(id, onChanged) {
   const body = openModal(c.name, `
     <p class="muted" style="margin-top:0">${esc(c.phone) || 'Телефон не указан'}${c.email ? ' · ' + esc(c.email) : ''} · клиент с ${date(c.created_at)}</p>
     ${c.notes ? `<p>${esc(c.notes)}</p>` : ''}
-    <div class="grid kpis" style="grid-template-columns:repeat(3,1fr)">
+    <div class="grid kpis" style="grid-template-columns:repeat(4,1fr)">
+      <div class="kpi"><div class="label">Долг</div><div class="value ${c.debt > 0 ? 'down' : ''}">${money(Math.max(0, c.debt))}</div></div>
       <div class="kpi"><div class="label">Покупок</div><div class="value">${done.length}</div></div>
       <div class="kpi"><div class="label">Сумма покупок</div><div class="value">${money(total)}</div></div>
       <div class="kpi"><div class="label">Средний чек</div><div class="value">${money(done.length ? total / done.length : 0)}</div></div>
     </div>
-    <div class="toolbar" style="margin-bottom:12px"><button data-edit>Редактировать</button><button data-sell>Новая продажа</button><button data-pre>Новый предзаказ</button></div>
+    <div class="toolbar" style="margin-bottom:12px"><button data-edit>Редактировать</button><button data-sell>Новая продажа</button><button data-pre>Новый предзаказ</button>${c.debt > 0 ? '<button class="primary" data-pay>Принять оплату долга</button>' : ''}${c.phone ? `<a class="btn" href="tel:${esc(c.phone.replace(/[^+\d]/g, ''))}">Позвонить</a>` : ''}</div>
+    ${c.payments.length ? `<h2>Оплаты долга</h2>${c.payments.map((x) => `<div class="list-item"><span>${dateTime(x.created_at)} <span class="muted small">${esc(x.note)}</span></span><b class="up">−${money(x.amount)}</b></div>`).join('')}<div style="height:14px"></div>` : ''}
+    ${c.orders.length ? `<h2>Онлайн-заказы</h2>${c.orders.map((o) => `<div class="list-item"><span><a href="#/orders/${o.id}">${esc(o.code)}</a> · ${dateTime(o.created_at)}</span><span>${orderStatus[o.status]} <b>${money(o.total)}</b></span></div>`).join('')}<div style="height:14px"></div>` : ''}
     <h2>Предзаказы</h2>
     ${c.preorders.length ? c.preorders.map((o) => `<div class="list-item"><span>${esc(o.product_name)} × ${qty(o.qty)} <span class="muted small">до ${date(o.due_date)}</span></span>${statusPill[o.status]}</div>`).join('') : '<p class="muted">Нет</p>'}
     <h2 style="margin-top:14px">История покупок</h2>
-    ${c.sales.length ? c.sales.map((s) => `<div class="list-item"><span>№${s.id} · ${dateTime(s.created_at)}</span><span>${s.status === 'cancelled' ? '<span class="pill">Отменена</span> ' : ''}<b>${money(s.total)}</b></span></div>`).join('') : '<p class="muted">Покупок пока нет</p>'}
+    ${c.sales.length ? c.sales.map((s) => `<div class="list-item"><span>№${s.id} · ${dateTime(s.created_at)}${s.payment === 'debt' ? ' <span class="pill danger">в долг</span>' : ''}${s.channel === 'online' ? ' <span class="pill accent">онлайн</span>' : ''}</span><span>${s.status === 'cancelled' ? '<span class="pill">Отменена</span> ' : ''}<b>${money(s.total)}</b></span></div>`).join('') : '<p class="muted">Покупок пока нет</p>'}
   `, { wide: true });
   $('[data-edit]', body).onclick = () => customerForm(c, onChanged);
   $('[data-sell]', body).onclick = () => { closeModal(); state.posCustomer = String(id); location.hash = '#/pos'; };
   $('[data-pre]', body).onclick = () => preorderForm({ customer_id: id }, onChanged);
+  $('[data-pay]', body)?.addEventListener('click', () => {
+    const b2 = openModal(`Оплата долга: ${c.name}`, `
+      <p class="muted" style="margin-top:0">Текущий долг: <b>${money(c.debt)}</b></p>
+      <form class="form"><label>Сумма*<input name="amount" type="number" min="0.01" step="0.01" required value="${c.debt}"></label>
+      <label>Комментарий<input name="note" placeholder="Наличные, перевод…"></label>
+      <div class="full form-actions"><button type="button" data-close>Отмена</button><button class="primary">Принять оплату</button></div></form>`);
+    $('form', b2).onsubmit = guard(async (e) => {
+      e.preventDefault();
+      await api(`/customers/${id}/payments`, { method: 'POST', body: formData(e.target) });
+      toast('Оплата принята'); onChanged?.(); customerCard(id, onChanged);
+    });
+  });
 }
 
 // ---------- Касса / новая продажа ----------
 async function renderPos() {
   const [products, customers] = await Promise.all([api('/products'), api('/customers')]);
   view.innerHTML = `
-    <div class="page-head"><h1>Новая продажа</h1><input class="search" id="q" placeholder="Найти товар"></div>
+    <div class="page-head"><h1>Новая продажа</h1><input class="search" id="q" placeholder="Поиск или сканер штрихкода, Enter" autocomplete="off"></div>
     <div class="pos">
       <div class="card"><div class="product-grid" id="tiles"></div></div>
       <div class="card">
@@ -384,7 +457,7 @@ async function renderPos() {
         <div id="cart" style="margin-top:10px"></div>
         <div class="form" style="margin-top:10px">
           <label>Скидка, ${esc(state.settings.currency)}<input id="discount" type="number" min="0" step="0.01" value="0"></label>
-          <label>Оплата<select id="payment"><option value="card">Карта</option><option value="cash">Наличные</option><option value="transfer">Перевод</option></select></label>
+          <label>Оплата<select id="payment"><option value="card">Карта</option><option value="cash">Наличные</option><option value="transfer">Перевод</option><option value="debt">В долг (нужен клиент)</option></select></label>
           <label class="full">Комментарий<input id="note"></label>
         </div>
         <div class="cart-total"><span>Итого</span><span id="total">0</span></div>
@@ -399,20 +472,22 @@ async function renderPos() {
   state.cart = state.cart.filter((l) => byId.has(l.product_id));
   const tiles = () => {
     const q = $('#q').value.toLowerCase();
-    $('#tiles').innerHTML = products.filter((p) => (p.name + p.sku + p.category).toLowerCase().includes(q)).map((p) => `
+    $('#tiles').innerHTML = products.filter((p) => (p.name + p.sku + p.category + (p.barcode || '')).toLowerCase().includes(q)).map((p) => `
       <button class="product-tile" data-id="${p.id}" ${p.stock <= 0 ? 'disabled' : ''}>
-        <span class="name">${esc(p.name)}</span><span>${money(p.price)}</span>
+        ${thumb(p, 44)}<span class="name">${esc(p.name)}</span><span class="price">${money(p.price)}</span>
         <span class="small ${p.stock <= p.min_stock ? 'down' : 'muted'}">${p.stock <= 0 ? 'Нет в наличии' : `В наличии: ${qty(p.stock)} ${esc(p.unit)}`}</span>
         ${p.reserved ? `<span class="small" style="color:var(--warn)">Под предзаказ: ${qty(p.reserved)}</span>` : ''}
       </button>`).join('') || '<div class="empty">Ничего не найдено</div>';
-    $$('.product-tile').forEach((b) => (b.onclick = () => {
-      const p = byId.get(Number(b.dataset.id));
+    $$('.product-tile').forEach((b) => (b.onclick = () => addToCart(byId.get(Number(b.dataset.id)))));
+  };
+  const addToCart = (p) => {
+    {
       const line = state.cart.find((l) => l.product_id === p.id);
       if (line) { if (line.qty < p.stock) line.qty++; else toast(`На складе только ${qty(p.stock)} ${p.unit}`, 'error'); } else state.cart.push({ product_id: p.id, qty: 1, price: p.price });
       const inCart = state.cart.find((l) => l.product_id === p.id).qty;
-      if (p.reserved && inCart > p.stock - p.reserved) toast(`Внимание: ${qty(p.reserved)} ${p.unit} «${p.name}» отложены под предзаказ`);
+      if (p.reserved && inCart > p.stock - p.reserved) toast(`Внимание: ${qty(p.reserved)} ${p.unit} «${p.name}» отложены под заказы клиентов`);
       cart();
-    }));
+    }
   };
   const cart = () => {
     $('#cart').innerHTML = state.cart.length ? state.cart.map((l, i) => {
@@ -431,7 +506,19 @@ async function renderPos() {
   };
   $('#discount').oninput = total;
   $('#q').oninput = tiles;
+  // Сканер штрихкода вводит код и нажимает Enter
+  $('#q').onkeydown = guard(async (e) => {
+    if (e.key !== 'Enter') return;
+    const code = e.target.value.trim(); if (!code) return;
+    const exact = products.find((p) => p.barcode === code || p.sku.toLowerCase() === code.toLowerCase());
+    const p = exact ? byId.get(exact.id) : byId.get((await api(`/products/by-code?code=${encodeURIComponent(code)}`)).id);
+    if (!p) throw new Error('Товар не найден');
+    if (p.stock <= 0) throw new Error(`«${p.name}» нет в наличии`);
+    addToCart(p); e.target.value = ''; tiles();
+  });
+  $('#q').focus();
   $('#checkout').onclick = guard(async () => {
+    if ($('#payment').value === 'debt' && !$('#customer').value) throw new Error('Для продажи в долг выберите клиента');
     const sale = await api('/sales', { method: 'POST', body: { customer_id: $('#customer').value || null, items: state.cart, discount: $('#discount').value, payment: $('#payment').value, note: $('#note').value } });
     state.cart = []; state.posCustomer = '';
     toast(`Продажа №${sale.id} на ${money(sale.total)} проведена`);
@@ -464,7 +551,7 @@ async function renderSales() {
       <div class="card kpi"><div class="label">Продаж</div><div class="value">${done.length}</div></div>
       <div class="card kpi"><div class="label">Средний чек</div><div class="value">${kmoney(done.length ? rev / done.length : 0)}</div></div>`;
     $('#list').innerHTML = rows.length ? `<table><thead><tr><th>№</th><th>Дата</th><th>Клиент</th><th>Товары</th><th>Оплата</th><th>Продавец</th><th class="num">Сумма</th><th></th></tr></thead><tbody>
-      ${rows.map((s) => `<tr class="clickable" data-id="${s.id}"><td>${s.id}</td><td class="small">${dateTime(s.created_at)}</td><td>${esc(s.customer_name || '—')}</td><td class="small">${esc(s.items_text)}</td><td>${paymentName[s.payment] || esc(s.payment)}</td><td class="small muted">${esc(s.user_name || '—')}</td><td class="num"><b>${money(s.total)}</b></td><td>${s.status === 'cancelled' ? '<span class="pill">Отменена</span>' : ''}</td></tr>`).join('')}
+      ${rows.map((s) => `<tr class="clickable" data-id="${s.id}"><td>${s.id}</td><td class="small">${dateTime(s.created_at)}</td><td>${esc(s.customer_name || '—')}${s.channel === 'online' ? ' <span class="pill accent">онлайн</span>' : ''}</td><td class="small">${esc(s.items_text)}</td><td>${s.payment === 'debt' ? '<span class="pill danger">В долг</span>' : paymentName[s.payment] || esc(s.payment)}</td><td class="small muted">${esc(s.user_name || '—')}</td><td class="num"><b>${money(s.total)}</b></td><td>${s.status === 'cancelled' ? '<span class="pill">Отменена</span>' : ''}</td></tr>`).join('')}
     </tbody></table>` : '<div class="empty">Нет продаж за выбранный период</div>';
     $$('tr[data-id]').forEach((tr) => (tr.onclick = () => saleCard(Number(tr.dataset.id), load)));
   });
@@ -564,6 +651,83 @@ async function preorderForm(o, onSaved) {
     if (editing) await api(`/preorders/${o.id}`, { method: 'PUT', body: data }); else await api('/preorders', { method: 'POST', body: data });
     closeModal(); toast('Предзаказ сохранён'); onSaved?.(); refreshBadges();
   });
+}
+
+// ---------- Онлайн-заказы ----------
+const NEXT_STATUS = {
+  new: ['confirmed', 'Подтвердить'],
+  confirmed: ['ready', 'Собран'],
+  ready: (o) => (o.delivery === 'delivery' ? ['shipped', 'Передать в доставку'] : ['done', 'Выдан клиенту']),
+  shipped: ['done', 'Доставлен'],
+};
+const nextStep = (o) => { const n = NEXT_STATUS[o.status]; return typeof n === 'function' ? n(o) : n; };
+
+async function renderOrders(id) {
+  view.innerHTML = `
+    <div class="page-head"><h1>Онлайн-заказы</h1>
+      <div class="toolbar">
+        <div class="segmented" id="flt"><button data-s="active" class="on">В работе</button><button data-s="done">Выполненные</button><button data-s="cancelled">Отменённые</button><button data-s="">Все</button></div>
+        <a class="btn" href="/shop" target="_blank" rel="noopener">Открыть магазин ↗</a>
+        ${isOwner() ? '<a class="btn" href="/api/export/orders.csv">Экспорт CSV</a>' : ''}
+      </div>
+    </div>
+    <p class="muted small" style="margin-top:-8px">Покупатели оформляют заказы на странице <a href="/shop" target="_blank">/shop</a>. Товар из заказа сразу откладывается, а при выдаче создаётся продажа и товар списывается со склада.</p>
+    <div class="table-wrap" id="list"></div>`;
+  let status = 'active';
+  const load = guard(async () => {
+    const rows = await api(`/orders?status=${status}`);
+    $('#list').innerHTML = rows.length ? `<table><thead><tr><th>Заказ</th><th>Дата</th><th>Покупатель</th><th>Товары</th><th>Получение</th><th class="num">Сумма</th><th>Статус</th><th></th></tr></thead><tbody>
+      ${rows.map((o) => { const n = nextStep(o); return `<tr class="clickable" data-id="${o.id}">
+        <td><b>${esc(o.code)}</b></td><td class="small">${dateTime(o.created_at)}</td>
+        <td>${esc(o.name)}<div class="muted small">${esc(o.phone)}</div></td><td class="small">${esc(o.items_text)}</td>
+        <td class="small">${o.delivery === 'delivery' ? `Доставка<div class="muted">${esc(o.address)}</div>` : 'Самовывоз'}</td>
+        <td class="num"><b>${money(o.total)}</b><div class="muted small">${paymentName[o.payment] || ''}</div></td><td>${orderStatus[o.status]}</td>
+        <td class="num">${n ? `<button class="sm primary" data-next="${o.id}" data-to="${n[0]}">${n[1]}</button>` : ''}</td></tr>`; }).join('')}
+    </tbody></table>` : `<div class="empty">${status === 'active' ? 'Новых заказов нет. Поделитесь ссылкой на магазин с покупателями.' : 'Заказов нет'}</div>`;
+    $$('tr[data-id]').forEach((tr) => (tr.onclick = (e) => { if (!e.target.closest('button')) orderCard(Number(tr.dataset.id), load); }));
+    $$('[data-next]').forEach((b) => (b.onclick = guard(async () => {
+      if (b.dataset.to === 'done' && !(await confirmDialog('Заказ выдан клиенту? Будет создана продажа, товар спишется со склада.'))) return;
+      await api(`/orders/${b.dataset.next}/status`, { method: 'POST', body: { status: b.dataset.to } });
+      toast('Статус заказа обновлён'); load(); refreshBadges();
+    })));
+  });
+  $$('#flt button').forEach((b) => (b.onclick = () => { status = b.dataset.s; $$('#flt button').forEach((x) => x.classList.toggle('on', x === b)); load(); }));
+  await load();
+  if (id) orderCard(Number(id), load);
+}
+
+async function orderCard(id, onChanged) {
+  const o = await api(`/orders/${id}`);
+  const n = nextStep(o);
+  const active = !['done', 'cancelled'].includes(o.status);
+  const body = openModal(`Заказ ${o.code}`, `
+    <p class="muted" style="margin-top:0">${dateTime(o.created_at)} · ${orderStatus[o.status]}${o.sale_id ? ` · продажа №${o.sale_id}` : ''}</p>
+    <div class="grid halves" style="margin-bottom:12px">
+      <div><div class="muted small">Покупатель</div><b>${esc(o.name)}</b><div><a href="tel:${esc(o.phone.replace(/[^+\d]/g, ''))}">${esc(o.phone)}</a>${o.customer_id ? ` · <a href="#/customers/${o.customer_id}">карточка клиента</a>` : ''}</div></div>
+      <div><div class="muted small">Получение и оплата</div><b>${o.delivery === 'delivery' ? 'Доставка' : 'Самовывоз'}</b>${o.address ? `<div>${esc(o.address)}</div>` : ''}<div>${paymentName[o.payment] || esc(o.payment)} при получении</div></div>
+    </div>
+    ${o.comment ? `<div class="alert">${esc(o.comment)}</div>` : ''}
+    <div class="table-wrap"><table><thead><tr><th>Товар</th><th class="num">Кол-во</th><th class="num">Цена</th><th class="num">Сумма</th>${active ? '<th class="num">На складе</th>' : ''}</tr></thead><tbody>
+      ${o.items.map((i) => `<tr><td>${esc(i.name)}</td><td class="num">${qty(i.qty)}</td><td class="num">${money(i.price)}</td><td class="num">${money(i.qty * i.price)}</td>${active ? `<td class="num ${i.product_stock < i.qty ? 'down' : ''}">${qty(i.product_stock)}</td>` : ''}</tr>`).join('')}
+    </tbody></table></div>
+    ${o.delivery_price ? `<p class="num">Доставка: ${money(o.delivery_price)}</p>` : ''}
+    <div class="cart-total"><span>Итого</span><span>${money(o.total)}</span></div>
+    <div class="form-actions">
+      ${active && isOwner() ? '<button class="danger" data-cancel style="margin-right:auto">Отменить заказ</button>' : ''}
+      <button data-close>Закрыть</button>
+      ${n ? `<button class="primary" data-next="${n[0]}">${n[1]}</button>` : ''}
+    </div>`, { wide: true });
+  $('[data-next]', body)?.addEventListener('click', guard(async (e) => {
+    const to = e.target.dataset.next;
+    if (to === 'done' && !(await confirmDialog('Заказ выдан клиенту? Будет создана продажа, товар спишется со склада.'))) return;
+    await api(`/orders/${id}/status`, { method: 'POST', body: { status: to } });
+    toast('Статус заказа обновлён'); onChanged?.(); refreshBadges(); orderCard(id, onChanged);
+  }));
+  $('[data-cancel]', body)?.addEventListener('click', guard(async () => {
+    if (!(await confirmDialog(`Отменить заказ ${o.code}? Отложенный товар снова станет доступен.`))) return;
+    await api(`/orders/${id}/status`, { method: 'POST', body: { status: 'cancelled' } });
+    toast('Заказ отменён'); onChanged?.(); refreshBadges();
+  }));
 }
 
 // ---------- Закупки и поставщики ----------
@@ -790,6 +954,37 @@ async function renderSettings() {
       </div>
     </div>
     ${isOwner() ? `
+    <div class="grid halves" style="margin-top:14px">
+      <div class="card">
+        <h2>Интернет-магазин</h2>
+        <p class="muted small" style="margin-top:-6px">Ссылка для покупателей: <a href="/shop" target="_blank">${esc(location.origin)}/shop</a></p>
+        <form class="form" id="shop-f">
+          <label class="full check"><input type="checkbox" name="shop_enabled" value="1" ${s.shop_enabled === '1' ? 'checked' : ''}> Принимать онлайн-заказы</label>
+          <label class="full">О магазине (показывается покупателям)<textarea name="shop_about" rows="2">${esc(s.shop_about)}</textarea></label>
+          <label>Телефон<input name="shop_phone" value="${esc(s.shop_phone)}"></label>
+          <label>Часы работы<input name="shop_hours" value="${esc(s.shop_hours)}" placeholder="Ежедневно 10:00–20:00"></label>
+          <label class="full">Адрес самовывоза<input name="shop_address" value="${esc(s.shop_address)}"></label>
+          <label class="full check"><input type="checkbox" name="delivery_enabled" value="1" ${s.delivery_enabled === '1' ? 'checked' : ''}> Есть доставка</label>
+          <label>Стоимость доставки<input name="delivery_price" type="number" min="0" step="1" value="${esc(s.delivery_price)}"></label>
+          <label>Бесплатно от суммы (0 — нет)<input name="free_delivery_from" type="number" min="0" step="1" value="${esc(s.free_delivery_from)}"></label>
+          <div class="full form-actions"><button class="primary">Сохранить</button></div>
+        </form>
+      </div>
+      <div class="card">
+        <h2>Уведомления в Telegram</h2>
+        <p class="muted small" style="margin-top:-6px">Новые онлайн-заказы будут приходить вам в Telegram.</p>
+        <ol class="small muted" style="padding-left:18px;margin-top:0">
+          <li>В Telegram откройте <b>@BotFather</b>, отправьте <code>/newbot</code> и скопируйте токен.</li>
+          <li>Напишите своему боту любое сообщение.</li>
+          <li>Узнайте свой chat_id у бота <b>@userinfobot</b> (или добавьте бота в группу и укажите id группы).</li>
+        </ol>
+        <form class="form" id="tg-f">
+          <label class="full">Токен бота<input name="telegram_bot_token" type="password" autocomplete="off" placeholder="${s.telegram_bot_token_set ? 'Сохранён. Введите новый, чтобы заменить' : '123456:ABC-DEF…'}"></label>
+          <label class="full">chat_id<input name="telegram_chat_id" value="${esc(s.telegram_chat_id)}" placeholder="Например, 123456789"></label>
+          <div class="full form-actions"><button type="button" id="tg-test" ${s.telegram_bot_token_set ? '' : 'disabled'}>Отправить проверку</button><button class="primary">Сохранить</button></div>
+        </form>
+      </div>
+    </div>
     <div class="card" style="margin-top:14px">
       <div class="page-head" style="margin-bottom:8px"><h2 style="margin:0">Сотрудники</h2><button id="add-user">+ Сотрудник</button></div>
       <p class="muted small" style="margin-top:0">Продавец может проводить продажи, вести клиентов и предзаказы. Он не видит дашборд, закупочные цены, расходы и закупки, не может менять товары и отменять продажи.</p>
@@ -809,6 +1004,19 @@ async function renderSettings() {
       state.settings = await api('/settings', { method: 'PUT', body: data });
       applySettings(); toast('Настройки сохранены');
     });
+    $('#shop-f').onsubmit = guard(async (e) => {
+      e.preventDefault();
+      const data = formData(e.target);
+      data.shop_enabled = data.shop_enabled ? '1' : '0'; data.delivery_enabled = data.delivery_enabled ? '1' : '0';
+      state.settings = await api('/settings', { method: 'PUT', body: data });
+      toast('Настройки магазина сохранены');
+    });
+    $('#tg-f').onsubmit = guard(async (e) => {
+      e.preventDefault();
+      state.settings = await api('/settings', { method: 'PUT', body: formData(e.target) });
+      toast('Telegram сохранён'); renderSettings();
+    });
+    $('#tg-test').onclick = guard(async () => { await api('/settings/telegram-test', { method: 'POST' }); toast('Проверочное сообщение отправлено'); });
     const loadUsers = guard(async () => {
       const users = await api('/users');
       $('#users').innerHTML = `<table><thead><tr><th>Имя</th><th>Логин</th><th>Роль</th><th>Статус</th><th>Создан</th></tr></thead><tbody>

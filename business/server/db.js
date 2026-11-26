@@ -21,6 +21,13 @@ function migrate(db) {
   };
   addColumn('sales', 'user_id', 'INTEGER REFERENCES users(id) ON DELETE SET NULL');
   addColumn('sales', 'prepaid', 'REAL NOT NULL DEFAULT 0');
+  addColumn('sales', 'channel', "TEXT NOT NULL DEFAULT 'store'");
+  addColumn('sales', 'delivery', 'REAL NOT NULL DEFAULT 0');
+  addColumn('products', 'description', "TEXT DEFAULT ''");
+  addColumn('products', 'image', "TEXT DEFAULT ''");
+  addColumn('products', 'barcode', "TEXT DEFAULT ''");
+  addColumn('products', 'online', 'INTEGER NOT NULL DEFAULT 1');
+  db.exec('CREATE INDEX IF NOT EXISTS idx_products_barcode ON products(barcode)');
 }
 
 const SCHEMA = `
@@ -152,6 +159,45 @@ CREATE TABLE IF NOT EXISTS expenses (
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
+-- Онлайн-заказы из интернет-магазина
+CREATE TABLE IF NOT EXISTS orders (
+  id             INTEGER PRIMARY KEY AUTOINCREMENT,
+  code           TEXT NOT NULL UNIQUE,
+  customer_id    INTEGER REFERENCES customers(id) ON DELETE SET NULL,
+  name           TEXT NOT NULL,
+  phone          TEXT NOT NULL,
+  address        TEXT DEFAULT '',
+  delivery       TEXT NOT NULL DEFAULT 'pickup' CHECK (delivery IN ('pickup','delivery')),
+  delivery_price REAL NOT NULL DEFAULT 0,
+  payment        TEXT NOT NULL DEFAULT 'cash',
+  comment        TEXT DEFAULT '',
+  items_total    REAL NOT NULL DEFAULT 0,
+  total          REAL NOT NULL DEFAULT 0,
+  status         TEXT NOT NULL DEFAULT 'new' CHECK (status IN ('new','confirmed','ready','shipped','done','cancelled')),
+  sale_id        INTEGER REFERENCES sales(id) ON DELETE SET NULL,
+  created_at     TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at     TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE IF NOT EXISTS order_items (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+  product_id INTEGER REFERENCES products(id) ON DELETE SET NULL,
+  name       TEXT NOT NULL,
+  qty        REAL NOT NULL,
+  price      REAL NOT NULL
+);
+
+-- Оплаты долгов клиентами (продажи «в долг» увеличивают долг, оплаты уменьшают)
+CREATE TABLE IF NOT EXISTS customer_payments (
+  id          INTEGER PRIMARY KEY AUTOINCREMENT,
+  customer_id INTEGER NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+  amount      REAL NOT NULL,
+  note        TEXT DEFAULT '',
+  created_at  TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
 CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(date);
 CREATE INDEX IF NOT EXISTS idx_sales_created ON sales(created_at);
 CREATE INDEX IF NOT EXISTS idx_items_sale ON sale_items(sale_id);

@@ -1,5 +1,7 @@
 // REST API бизнес-системы. Все функции работают поверх одного подключения к SQLite.
 
+import crypto from 'node:crypto';
+
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
 }
@@ -45,38 +47,81 @@ export function createApi(db) {
       VALUES (?,?,?,?,?, COALESCE(?, datetime('now','localtime')))`, productId, qty, type, note, refId, createdAt);
   };
 
+  // Сколько товара отложено: активные предзаказы + онлайн-заказы, которые ещё не выданы
+  const RESERVED_SQL = `(COALESCE((SELECT SUM(qty) FROM preorders o WHERE o.product_id = p.id AND o.status IN ('new','ordered')), 0)
+    + COALESCE((SELECT SUM(oi.qty) FROM order_items oi JOIN orders r ON r.id = oi.order_id
+        WHERE oi.product_id = p.id AND r.status IN ('new','confirmed','ready','shipped')), 0))`;
+
   // ---------- Настройки ----------
+  const SETTINGS_DEFAULTS = {
+    business_name: 'Мой бизнес', currency: 'сум',
+    shop_enabled: '1', shop_about: '', shop_phone: '', shop_address: '', shop_hours: '',
+    delivery_enabled: '1', delivery_price: '0', free_delivery_from: '0',
+    telegram_bot_token: '', telegram_chat_id: '',
+  };
   const settings = {
-    get() {
-      const rows = all('SELECT key, value FROM settings');
-      const s = { business_name: 'Мой бизнес', currency: 'сум' };
-      for (const r of rows) s[r.key] = r.value;
+    // secrets=false: токен Telegram не отдаём в браузер, только признак, что он задан
+    get({ secrets = false } = {}) {
+      const s = { ...SETTINGS_DEFAULTS };
+      for (const r of all('SELECT key, value FROM settings')) s[r.key] = r.value;
+      if (!secrets) { s.telegram_bot_token_set = Boolean(s.telegram_bot_token); delete s.telegram_bot_token; }
       return s;
     },
     update(body) {
-      for (const key of ['business_name', 'currency']) {
-        if (key in body) run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, str(body[key]));
+      for (const key of Object.keys(SETTINGS_DEFAULTS)) {
+        if (!(key in body)) continue;
+        if (key === 'telegram_bot_token' && body[key] === '') continue; // пустое поле = не менять
+        let v = str(body[key]);
+        if (['delivery_price', 'free_delivery_from'].includes(key)) v = String(Math.max(0, num(v)));
+        if (['shop_enabled', 'delivery_enabled'].includes(key)) v = v === '1' || v === 'true' ? '1' : '0';
+        run('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', key, v);
       }
+      if (body.telegram_bot_token_clear) run("DELETE FROM settings WHERE key = 'telegram_bot_token'");
       return settings.get();
     },
   };
 
   // ---------- Клиенты ----------
+  // Долг клиента = продажи «в долг» (минус предоплата) − внесённые оплаты
+  const DEBT_SQL = `(COALESCE((SELECT SUM(total - prepaid) FROM sales s WHERE s.customer_id = c.id AND s.status = 'done' AND s.payment = 'debt'), 0)
+    - COALESCE((SELECT SUM(amount) FROM customer_payments cp WHERE cp.customer_id = c.id), 0))`;
   const customers = {
-    list({ q = '' } = {}) {
+    list({ q = '', debtors = '' } = {}) {
       const like = `%${q}%`;
       return all(`
         SELECT c.*,
           COALESCE((SELECT COUNT(*) FROM sales s WHERE s.customer_id = c.id AND s.status = 'done'), 0) AS sales_count,
           COALESCE((SELECT SUM(total) FROM sales s WHERE s.customer_id = c.id AND s.status = 'done'), 0) AS total_spent,
-          (SELECT MAX(created_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'done') AS last_purchase
+          (SELECT MAX(created_at) FROM sales s WHERE s.customer_id = c.id AND s.status = 'done') AS last_purchase,
+          ${DEBT_SQL} AS debt
         FROM customers c
-        WHERE c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?
+        WHERE (c.name LIKE ? OR c.phone LIKE ? OR c.email LIKE ?) ${debtors === '1' ? `AND ${DEBT_SQL} > 0` : ''}
         ORDER BY c.name COLLATE NOCASE`, like, like, like);
     },
+    // Найти клиента по телефону (сравниваются только цифры) или создать нового
+    findOrCreateByPhone(name, phone) {
+      const digits = String(phone).replace(/\D/g, '');
+      if (digits.length >= 7) {
+        const found = all("SELECT id, phone FROM customers WHERE phone <> ''").find((c) => c.phone.replace(/\D/g, '').endsWith(digits.slice(-9)));
+        if (found) return found.id;
+      }
+      return Number(run("INSERT INTO customers (name, phone, notes) VALUES (?,?, 'Создан из интернет-магазина')", name, phone).lastInsertRowid);
+    },
+    addPayment(id, b) {
+      getCustomer(id);
+      const amount = num(b.amount);
+      if (amount <= 0) throw new HttpError(400, 'Сумма должна быть больше нуля');
+      const debt = one(`SELECT ${DEBT_SQL} AS d FROM customers c WHERE c.id = ?`, id).d;
+      if (amount > debt + 0.001) throw new HttpError(400, `Сумма больше долга (${round2(debt)})`);
+      run('INSERT INTO customer_payments (customer_id, amount, note) VALUES (?,?,?)', id, amount, str(b.note));
+      return customers.get(id);
+    },
     get(id) {
-      const c = getCustomer(id);
+      getCustomer(id);
+      const c = one(`SELECT c.*, ${DEBT_SQL} AS debt FROM customers c WHERE c.id = ?`, id);
       c.sales = all(`SELECT * FROM sales WHERE customer_id = ? ORDER BY created_at DESC`, id);
+      c.payments = all('SELECT * FROM customer_payments WHERE customer_id = ? ORDER BY id DESC', id);
+      c.orders = all('SELECT id, code, total, status, created_at FROM orders WHERE customer_id = ? ORDER BY id DESC', id);
       c.preorders = all(`
         SELECT p.*, pr.name AS product_name FROM preorders p
         LEFT JOIN products pr ON pr.id = p.product_id
@@ -102,12 +147,25 @@ export function createApi(db) {
     list({ q = '', low = '', archived = '0' } = {}) {
       const like = `%${q}%`;
       let sql = `SELECT p.*,
-          COALESCE((SELECT SUM(qty) FROM preorders o WHERE o.product_id = p.id AND o.status IN ('new','ordered')), 0) AS reserved
+          ${RESERVED_SQL} AS reserved
         FROM products p
-        WHERE (p.name LIKE ? OR p.sku LIKE ? OR p.category LIKE ?) AND p.archived = ?`;
+        WHERE (p.name LIKE ? OR p.sku LIKE ? OR p.category LIKE ? OR p.barcode = ?) AND p.archived = ?`;
       if (low === '1') sql += ' AND p.stock <= p.min_stock';
       sql += ' ORDER BY p.name COLLATE NOCASE';
-      return all(sql, like, like, like, archived === '1' ? 1 : 0);
+      return all(sql, like, like, like, q, archived === '1' ? 1 : 0);
+    },
+    // Поиск по штрихкоду или артикулу (для сканера в кассе)
+    byCode(code) {
+      const c = str(code);
+      if (!c) throw new HttpError(400, 'Пустой код');
+      const p = one(`SELECT p.*, ${RESERVED_SQL} AS reserved FROM products p WHERE p.archived = 0 AND (p.barcode = ? OR p.sku = ? COLLATE NOCASE) LIMIT 1`, c, c);
+      if (!p) throw new HttpError(404, `Товар с кодом «${c}» не найден`);
+      return p;
+    },
+    setImage(id, url) {
+      const p = getProduct(id);
+      run('UPDATE products SET image = ? WHERE id = ?', url, id);
+      return { old: p.image, product: getProduct(id) };
     },
     get(id) {
       const p = getProduct(id);
@@ -117,10 +175,10 @@ export function createApi(db) {
     create(b) {
       return tx(() => {
         const stock = num(b.stock);
-        const r = run(`INSERT INTO products (sku, name, category, unit, price, cost, stock, min_stock)
-          VALUES (?,?,?,?,?,?,0,?)`,
+        const r = run(`INSERT INTO products (sku, name, category, unit, price, cost, stock, min_stock, description, barcode, online)
+          VALUES (?,?,?,?,?,?,0,?,?,?,?)`,
           str(b.sku), required(b.name, 'Название'), str(b.category), str(b.unit) || 'шт',
-          num(b.price), num(b.cost), num(b.min_stock));
+          num(b.price), num(b.cost), num(b.min_stock), str(b.description), str(b.barcode), b.online === undefined ? 1 : (b.online && b.online !== '0' ? 1 : 0));
         const id = Number(r.lastInsertRowid);
         if (stock) moveStock(id, stock, 'in', 'Начальный остаток', null, str(b.created_at) || null);
         return getProduct(id);
@@ -128,10 +186,12 @@ export function createApi(db) {
     },
     update(id, b) {
       const p = getProduct(id);
-      run(`UPDATE products SET sku=?, name=?, category=?, unit=?, price=?, cost=?, min_stock=?, archived=? WHERE id=?`,
+      const flag = (v, cur) => (v === undefined ? cur : (v && v !== '0' ? 1 : 0));
+      run(`UPDATE products SET sku=?, name=?, category=?, unit=?, price=?, cost=?, min_stock=?, archived=?, description=?, barcode=?, online=? WHERE id=?`,
         str(b.sku ?? p.sku), required(b.name ?? p.name, 'Название'), str(b.category ?? p.category),
         str(b.unit ?? p.unit) || 'шт', num(b.price ?? p.price), num(b.cost ?? p.cost),
-        num(b.min_stock ?? p.min_stock), b.archived === undefined ? p.archived : (b.archived ? 1 : 0), id);
+        num(b.min_stock ?? p.min_stock), flag(b.archived, p.archived),
+        str(b.description ?? p.description), str(b.barcode ?? p.barcode), flag(b.online, p.online), id);
       return getProduct(id);
     },
     remove(id) {
@@ -165,14 +225,15 @@ export function createApi(db) {
 
   // ---------- Продажи ----------
   const sales = {
-    list({ from = '', to = '', customer_id = '' } = {}) {
+    list({ from = '', to = '', customer_id = '', channel = '' } = {}) {
       let sql = `SELECT s.*, c.name AS customer_name, u.name AS user_name,
-          (SELECT GROUP_CONCAT(name || ' × ' || qty, ', ') FROM sale_items i WHERE i.sale_id = s.id) AS items_text
+          (SELECT GROUP_CONCAT(name || ' × ' || (CASE WHEN qty = CAST(qty AS INTEGER) THEN CAST(qty AS INTEGER) ELSE qty END), ', ') FROM sale_items i WHERE i.sale_id = s.id) AS items_text
         FROM sales s LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = s.user_id WHERE 1=1`;
       const p = [];
       if (from) { sql += ' AND date(s.created_at) >= date(?)'; p.push(from); }
       if (to) { sql += ' AND date(s.created_at) <= date(?)'; p.push(to); }
       if (customer_id) { sql += ' AND s.customer_id = ?'; p.push(num(customer_id)); }
+      if (channel) { sql += ' AND s.channel = ?'; p.push(channel); }
       sql += ' ORDER BY s.created_at DESC, s.id DESC LIMIT 500';
       return all(sql, ...p);
     },
@@ -190,6 +251,9 @@ export function createApi(db) {
         if (!items.length) throw new HttpError(400, 'Добавьте хотя бы один товар');
         const customerId = b.customer_id ? num(b.customer_id) : null;
         if (customerId) getCustomer(customerId);
+        const payment = str(b.payment) || 'cash';
+        if (!['cash', 'card', 'transfer', 'debt', 'online'].includes(payment)) throw new HttpError(400, 'Неизвестный способ оплаты');
+        if (payment === 'debt' && !customerId) throw new HttpError(400, 'Для продажи в долг выберите клиента');
         const lines = items.map((it) => {
           const p = getProduct(num(it.product_id));
           const qty = num(it.qty, 1);
@@ -200,13 +264,15 @@ export function createApi(db) {
         });
         const subtotal = lines.reduce((s, l) => s + l.qty * l.price, 0);
         const discount = Math.min(num(b.discount), subtotal);
-        const total = round2(subtotal - discount);
+        const delivery = Math.max(0, num(b.delivery));
+        const total = round2(subtotal - discount + delivery);
         const costTotal = round2(lines.reduce((s, l) => s + l.qty * l.p.cost, 0));
         const createdAt = str(b.created_at) || null;
         const prepaid = Math.min(Math.max(0, num(b.prepaid)), total);
-        const r = run(`INSERT INTO sales (customer_id, user_id, total, cost_total, discount, prepaid, payment, note, created_at)
-          VALUES (?,?,?,?,?,?,?,?, COALESCE(?, datetime('now','localtime')))`,
-          customerId, b.user_id || null, total, costTotal, discount, prepaid, str(b.payment) || 'cash', str(b.note), createdAt);
+        const r = run(`INSERT INTO sales (customer_id, user_id, total, cost_total, discount, prepaid, payment, note, channel, delivery, created_at)
+          VALUES (?,?,?,?,?,?,?,?,?,?, COALESCE(?, datetime('now','localtime')))`,
+          customerId, b.user_id || null, total, costTotal, discount, prepaid, payment, str(b.note),
+          b.channel === 'online' ? 'online' : 'store', delivery, createdAt);
         const saleId = Number(r.lastInsertRowid);
         for (const l of lines) {
           run('INSERT INTO sale_items (sale_id, product_id, name, qty, price, cost) VALUES (?,?,?,?,?,?)',
@@ -320,7 +386,7 @@ export function createApi(db) {
   const purchases = {
     list({ status = '' } = {}) {
       let sql = `SELECT p.*, s.name AS supplier_name,
-          (SELECT GROUP_CONCAT(name || ' × ' || qty, ', ') FROM purchase_items i WHERE i.purchase_id = p.id) AS items_text
+          (SELECT GROUP_CONCAT(name || ' × ' || (CASE WHEN qty = CAST(qty AS INTEGER) THEN CAST(qty AS INTEGER) ELSE qty END), ', ') FROM purchase_items i WHERE i.purchase_id = p.id) AS items_text
         FROM purchases p LEFT JOIN suppliers s ON s.id = p.supplier_id`;
       const prm = [];
       if (status) { sql += ' WHERE p.status = ?'; prm.push(status); }
@@ -400,7 +466,7 @@ export function createApi(db) {
       SELECT p.*,
         COALESCE((SELECT SUM(i.qty) FROM sale_items i JOIN sales s ON s.id = i.sale_id
           WHERE i.product_id = p.id AND s.status = 'done' AND date(s.created_at) >= date('now','localtime', ?)), 0) AS sold,
-        COALESCE((SELECT SUM(qty) FROM preorders o WHERE o.product_id = p.id AND o.status IN ('new','ordered')), 0) AS reserved,
+        ${RESERVED_SQL} AS reserved,
         COALESCE((SELECT SUM(i.qty) FROM purchase_items i JOIN purchases pu ON pu.id = i.purchase_id
           WHERE i.product_id = p.id AND pu.status = 'draft'), 0) AS on_order
       FROM products p WHERE p.archived = 0`, `-${d - 1} days`);
@@ -452,6 +518,128 @@ export function createApi(db) {
       if (!one('SELECT id FROM expenses WHERE id = ?', id)) throw new HttpError(404, 'Расход не найден');
       run('DELETE FROM expenses WHERE id = ?', id);
       return { ok: true };
+    },
+  };
+
+  // ---------- Интернет-магазин и онлайн-заказы ----------
+  const ORDER_STATUSES = ['new', 'confirmed', 'ready', 'shipped', 'done', 'cancelled'];
+  const ORDER_ACTIVE = ['new', 'confirmed', 'ready', 'shipped'];
+  const newCode = () => {
+    const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    for (;;) {
+      const code = Array.from(crypto.randomBytes(6), (b) => abc[b % abc.length]).join('');
+      if (!one('SELECT id FROM orders WHERE code = ?', code)) return code;
+    }
+  };
+  const shop = {
+    // Публичная информация о магазине (без секретов и закупочных цен)
+    info() {
+      const s = settings.get();
+      return {
+        business_name: s.business_name, currency: s.currency, about: s.shop_about, phone: s.shop_phone,
+        address: s.shop_address, hours: s.shop_hours, enabled: s.shop_enabled === '1',
+        delivery_enabled: s.delivery_enabled === '1', delivery_price: num(s.delivery_price), free_delivery_from: num(s.free_delivery_from),
+      };
+    },
+    products() {
+      return all(`SELECT p.id, p.name, p.category, p.unit, p.price, p.description, p.image,
+          MAX(0, p.stock - ${RESERVED_SQL}) AS available
+        FROM products p WHERE p.archived = 0 AND p.online = 1
+        ORDER BY CASE WHEN p.stock - ${RESERVED_SQL} > 0 THEN 0 ELSE 1 END, p.category, p.name COLLATE NOCASE`);
+    },
+    deliveryPrice(itemsTotal, delivery) {
+      const s = settings.get();
+      if (delivery !== 'delivery') return 0;
+      const free = num(s.free_delivery_from);
+      return free > 0 && itemsTotal >= free ? 0 : num(s.delivery_price);
+    },
+    // Оформление заказа покупателем: проверка наличия, резерв товара, клиент по телефону
+    placeOrder(b) {
+      const info = shop.info();
+      if (!info.enabled) throw new HttpError(403, 'Интернет-магазин временно не принимает заказы');
+      const name = required(b.name, 'Имя').slice(0, 100);
+      const phone = required(b.phone, 'Телефон').slice(0, 30);
+      if (String(phone).replace(/\D/g, '').length < 7) throw new HttpError(400, 'Укажите корректный номер телефона');
+      const delivery = b.delivery === 'delivery' ? 'delivery' : 'pickup';
+      if (delivery === 'delivery' && !info.delivery_enabled) throw new HttpError(400, 'Доставка сейчас недоступна, выберите самовывоз');
+      const address = str(b.address).slice(0, 300);
+      if (delivery === 'delivery' && !address) throw new HttpError(400, 'Укажите адрес доставки');
+      const payment = ['cash', 'card', 'transfer'].includes(b.payment) ? b.payment : 'cash';
+      const items = Array.isArray(b.items) ? b.items.slice(0, 50) : [];
+      if (!items.length) throw new HttpError(400, 'Корзина пуста');
+      return tx(() => {
+        const avail = new Map(shop.products().map((p) => [p.id, p]));
+        const merged = new Map();
+        for (const it of items) {
+          const id = num(it.product_id); const q = num(it.qty, 1);
+          if (!Number.isInteger(q) || q <= 0 || q > 1000) throw new HttpError(400, 'Некорректное количество');
+          merged.set(id, (merged.get(id) || 0) + q);
+        }
+        const lines = [...merged].map(([id, q]) => {
+          const p = avail.get(id);
+          if (!p) throw new HttpError(400, 'Товар больше не продаётся, обновите страницу');
+          if (q > p.available) throw new HttpError(400, p.available > 0 ? `«${p.name}»: в наличии только ${p.available} ${p.unit}` : `«${p.name}» закончился`);
+          return { p, q };
+        });
+        const itemsTotal = round2(lines.reduce((s, l) => s + l.q * l.p.price, 0));
+        const deliveryPrice = shop.deliveryPrice(itemsTotal, delivery);
+        const customerId = customers.findOrCreateByPhone(name, phone);
+        const code = newCode();
+        const r = run(`INSERT INTO orders (code, customer_id, name, phone, address, delivery, delivery_price, payment, comment, items_total, total)
+          VALUES (?,?,?,?,?,?,?,?,?,?,?)`, code, customerId, name, phone, address, delivery, deliveryPrice, payment,
+          str(b.comment).slice(0, 500), itemsTotal, round2(itemsTotal + deliveryPrice));
+        const id = Number(r.lastInsertRowid);
+        for (const l of lines) run('INSERT INTO order_items (order_id, product_id, name, qty, price) VALUES (?,?,?,?,?)', id, l.p.id, l.p.name, l.q, l.p.price);
+        return orders.get(id);
+      });
+    },
+    // Статус заказа для покупателя: нужен номер заказа и телефон
+    track(code, phone) {
+      const o = one('SELECT * FROM orders WHERE code = ?', str(code).toUpperCase());
+      const digits = (x) => String(x || '').replace(/\D/g, '');
+      if (!o || digits(phone).length < 7 || !digits(o.phone).endsWith(digits(phone).slice(-9))) throw new HttpError(404, 'Заказ не найден. Проверьте номер заказа и телефон');
+      const items = all('SELECT name, qty, price FROM order_items WHERE order_id = ?', o.id);
+      return { code: o.code, status: o.status, created_at: o.created_at, updated_at: o.updated_at, delivery: o.delivery,
+        delivery_price: o.delivery_price, items_total: o.items_total, total: o.total, payment: o.payment, items };
+    },
+  };
+
+  const orders = {
+    list({ status = '' } = {}) {
+      let sql = `SELECT o.*, (SELECT GROUP_CONCAT(name || ' × ' || (CASE WHEN qty = CAST(qty AS INTEGER) THEN CAST(qty AS INTEGER) ELSE qty END), ', ') FROM order_items i WHERE i.order_id = o.id) AS items_text FROM orders o`;
+      const prm = [];
+      if (status === 'active') sql += ` WHERE o.status IN ('new','confirmed','ready','shipped')`;
+      else if (status) { sql += ' WHERE o.status = ?'; prm.push(status); }
+      return all(sql + ' ORDER BY o.id DESC LIMIT 500', ...prm);
+    },
+    get(id) {
+      const o = one('SELECT * FROM orders WHERE id = ?', id);
+      if (!o) throw new HttpError(404, 'Заказ не найден');
+      o.items = all(`SELECT i.*, p.stock AS product_stock FROM order_items i LEFT JOIN products p ON p.id = i.product_id WHERE i.order_id = ?`, id);
+      return o;
+    },
+    countNew: () => one("SELECT COUNT(*) AS n FROM orders WHERE status = 'new'").n,
+    // Смена статуса. «done» = заказ выдан/доставлен: создаётся продажа и товар списывается со склада
+    setStatus(id, status, userId = null) {
+      const o = orders.get(id);
+      if (!ORDER_STATUSES.includes(status)) throw new HttpError(400, 'Некорректный статус');
+      if (!ORDER_ACTIVE.includes(o.status)) throw new HttpError(400, 'Заказ уже закрыт');
+      return tx(() => {
+        if (status === 'done') {
+          const items = o.items.filter((i) => i.product_id);
+          if (items.length !== o.items.length) throw new HttpError(400, 'Часть товаров заказа удалена из каталога');
+          const sale = sales.create({
+            customer_id: o.customer_id, user_id: userId, channel: 'online', delivery: o.delivery_price,
+            payment: o.payment === 'card' ? 'card' : o.payment === 'transfer' ? 'transfer' : 'cash',
+            items: items.map((i) => ({ product_id: i.product_id, qty: i.qty, price: i.price })),
+            note: `Онлайн-заказ ${o.code}`,
+          }, { inTx: true });
+          run("UPDATE orders SET status = 'done', sale_id = ?, updated_at = datetime('now','localtime') WHERE id = ?", sale.id, id);
+        } else {
+          run("UPDATE orders SET status = ?, updated_at = datetime('now','localtime') WHERE id = ?", status, id);
+        }
+        return orders.get(id);
+      });
     },
   };
 
@@ -511,6 +699,10 @@ export function createApi(db) {
         WHERE i.product_id = p.id AND s.status = 'done' AND date(s.created_at) >= date('now','localtime', ?))
       ORDER BY p.stock * p.cost DESC LIMIT 5`, period);
 
+    const by_channel = all(`SELECT channel, COUNT(*) AS count, SUM(total) AS revenue FROM sales
+      WHERE status = 'done' AND date(created_at) >= date('now','localtime', ?) GROUP BY channel`, period);
+    const debt_total = one(`SELECT COALESCE(SUM(d), 0) AS v FROM (SELECT ${DEBT_SQL} AS d FROM customers c) WHERE d > 0`).v;
+    const new_orders = orders.list({ status: 'active' }).slice(0, 6);
     const change = (a, b) => (b ? round2(((a - b) / b) * 100) : null);
     return {
       days: d,
@@ -526,9 +718,10 @@ export function createApi(db) {
         today_revenue: round2(today.revenue), today_count: today.count,
         customers_total: one('SELECT COUNT(*) AS n FROM customers').n,
         stock_cost: round2(stock_value.cost), stock_retail: round2(stock_value.retail),
+        debt_total: round2(debt_total), online_new: orders.countNew(),
       },
       series: days_series, top_products, by_category, top_customers,
-      low_stock, active_preorders, slow_movers, expenses_by_category,
+      low_stock, active_preorders, slow_movers, expenses_by_category, by_channel, active_orders: new_orders,
       reorder: reorder({ days: 30 }).slice(0, 6),
     };
   };
@@ -544,15 +737,16 @@ export function createApi(db) {
   };
   const exportCsv = (entity) => {
     switch (entity) {
-      case 'customers': return csv(customers.list(), [['id', 'ID'], ['name', 'Имя'], ['phone', 'Телефон'], ['email', 'Email'], ['sales_count', 'Покупок'], ['total_spent', 'Сумма покупок'], ['last_purchase', 'Последняя покупка'], ['notes', 'Заметки']]);
+      case 'customers': return csv(customers.list(), [['id', 'ID'], ['name', 'Имя'], ['phone', 'Телефон'], ['email', 'Email'], ['debt', 'Долг'], ['sales_count', 'Покупок'], ['total_spent', 'Сумма покупок'], ['last_purchase', 'Последняя покупка'], ['notes', 'Заметки']]);
       case 'products': return csv(products.list(), [['id', 'ID'], ['sku', 'Артикул'], ['name', 'Название'], ['category', 'Категория'], ['unit', 'Ед.'], ['price', 'Цена'], ['cost', 'Закупка'], ['stock', 'Остаток'], ['min_stock', 'Мин. остаток'], ['reserved', 'В предзаказах']]);
       case 'sales': return csv(sales.list(), [['id', '№'], ['created_at', 'Дата'], ['customer_name', 'Клиент'], ['items_text', 'Товары'], ['discount', 'Скидка'], ['total', 'Сумма'], ['cost_total', 'Себестоимость'], ['payment', 'Оплата'], ['user_name', 'Продавец'], ['status', 'Статус'], ['note', 'Комментарий']]);
       case 'preorders': return csv(preorders.list(), [['id', '№'], ['created_at', 'Создан'], ['customer_name', 'Клиент'], ['customer_phone', 'Телефон'], ['product_name', 'Товар'], ['qty', 'Кол-во'], ['deposit', 'Предоплата'], ['due_date', 'Срок'], ['status', 'Статус'], ['note', 'Комментарий']]);
+      case 'orders': return csv(orders.list(), [['code', 'Номер'], ['created_at', 'Создан'], ['name', 'Клиент'], ['phone', 'Телефон'], ['delivery', 'Получение'], ['address', 'Адрес'], ['items_text', 'Товары'], ['total', 'Сумма'], ['payment', 'Оплата'], ['status', 'Статус'], ['comment', 'Комментарий']]);
       case 'expenses': return csv(expenses.list(), [['date', 'Дата'], ['category', 'Категория'], ['amount', 'Сумма'], ['note', 'Комментарий']]);
       case 'purchases': return csv(purchases.list(), [['id', '№'], ['created_at', 'Создана'], ['received_at', 'Принята'], ['supplier_name', 'Поставщик'], ['items_text', 'Товары'], ['total', 'Сумма'], ['status', 'Статус'], ['note', 'Комментарий']]);
       default: throw new HttpError(404, 'Неизвестный раздел для экспорта');
     }
   };
 
-  return { db, settings, customers, products, sales, preorders, suppliers, purchases, reorder, expenses, dashboard, exportCsv };
+  return { db, settings, customers, products, sales, preorders, suppliers, purchases, reorder, expenses, shop, orders, dashboard, exportCsv };
 }

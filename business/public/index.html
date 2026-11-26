@@ -12,15 +12,17 @@
     <aside class="sidebar">
       <div class="brand"><span class="brand-mark"></span><span id="brand-name">Мой бизнес</span></div>
       <nav class="nav">
-        <a href="#/dashboard" data-route="dashboard" data-owner>Дашборд</a>
-        <a href="#/pos" data-route="pos">Новая продажа</a>
-        <a href="#/sales" data-route="sales">Продажи</a>
-        <a href="#/products" data-route="products">Товары и склад <span class="badge" id="low-badge" hidden></span></a>
-        <a href="#/customers" data-route="customers">Клиенты</a>
-        <a href="#/preorders" data-route="preorders">Предзаказы <span class="badge" id="pre-badge" hidden></span></a>
-        <a href="#/purchases" data-route="purchases" data-owner>Закупки <span class="badge" id="re-badge" hidden></span></a>
-        <a href="#/expenses" data-route="expenses" data-owner>Расходы</a>
-        <a href="#/settings" data-route="settings">Настройки</a>
+        <a href="#/dashboard" data-route="dashboard" data-owner><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 13h6V4H4zm0 7h6v-5H4zm10 0h6v-9h-6zm0-16v5h6V4z"/></svg><span>Дашборд</span></a>
+        <a href="#/orders" data-route="orders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.4 11.2a2 2 0 0 0 2 1.6h7.7a2 2 0 0 0 2-1.5L21 8H6.2M10 21h.01M17 21h.01"/></svg><span>Онлайн-заказы</span><span class="badge" id="ord-badge" hidden></span></a>
+        <a href="#/pos" data-route="pos"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Новая продажа</span></a>
+        <a href="#/sales" data-route="sales"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19V5m0 14h16M8 15l3-4 3 2 5-6"/></svg><span>Продажи</span></a>
+        <a href="#/products" data-route="products"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5zM3 8v8l9 5 9-5V8M12 13v8"/></svg><span>Товары и склад</span><span class="badge" id="low-badge" hidden></span></a>
+        <a href="#/customers" data-route="customers"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M16 19v-1a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v1M9 10a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM22 19v-1a4 4 0 0 0-3-3.9M16 3.1a3.5 3.5 0 0 1 0 6.8"/></svg><span>Клиенты</span></a>
+        <a href="#/preorders" data-route="preorders"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2v4M16 2v4M3 9h18M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2z"/></svg><span>Предзаказы</span><span class="badge" id="pre-badge" hidden></span></a>
+        <a href="#/purchases" data-route="purchases" data-owner><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h13v10H3zM16 10h4l1 3v4h-5M7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM18 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4z"/></svg><span>Закупки</span><span class="badge" id="re-badge" hidden></span></a>
+        <a href="#/expenses" data-route="expenses" data-owner><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M17 6H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg><span>Расходы</span></a>
+        <a href="#/settings" data-route="settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6zM19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Настройки</span></a>
+        <a href="/shop" target="_blank" rel="noopener" class="shop-link"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l1.5-5h15L21 9M3 9v11h18V9M3 9h18M9 20v-6h6v6"/></svg><span>Интернет-магазин ↗</span></a>
       </nav>
       <div class="me"><div id="me"></div><button class="sm" id="logout">Выйти</button></div>
     </aside>

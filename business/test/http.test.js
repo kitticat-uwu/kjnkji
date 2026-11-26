@@ -51,6 +51,21 @@ test('вход, роли и защита API', async () => {
   const form = await fetch(base + '/api/customers', { method: 'POST', headers: { Cookie: owner, 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'name=x' });
   assert.equal(form.status, 415);
 
+  // Интернет-магазин работает без входа и не раскрывает закупочные цены
+  const shopProducts = (await call('/api/shop/products')).data;
+  assert.equal(shopProducts[0].cost, undefined);
+  assert.equal(shopProducts[0].stock, undefined);
+  const order = await call('/api/shop/orders', { method: 'POST', body: { name: 'Покупатель', phone: '+998 90 000 11 22', items: [{ product_id: p.id, qty: 1 }] } });
+  assert.equal(order.status, 201);
+  assert.match(order.data.code, /^[A-Z0-9]{6}$/);
+  assert.equal((await call('/api/orders')).status, 401);
+  const orders = (await call('/api/orders?status=new', { cookie: seller })).data;
+  assert.equal(orders.length, 1);
+  assert.equal((await call(`/api/orders/${orders[0].id}/status`, { method: 'POST', cookie: seller, body: { status: 'cancelled' } })).status, 403);
+  assert.equal((await call(`/api/orders/${orders[0].id}/status`, { method: 'POST', cookie: seller, body: { status: 'confirmed' } })).status, 201);
+  const shopPage = await fetch(base + '/shop');
+  assert.match(await shopPage.text(), /shop\.js/);
+
   await call('/api/auth/logout', { method: 'POST', cookie: seller });
   assert.equal((await call('/api/customers', { cookie: seller })).status, 401);
 });
