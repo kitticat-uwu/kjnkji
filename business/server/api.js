@@ -1,6 +1,7 @@
 // REST API бизнес-системы. Все функции работают поверх одного подключения к SQLite.
 
 import crypto from 'node:crypto';
+import { writeXlsx, readTable } from './xlsx.js';
 
 export class HttpError extends Error {
   constructor(status, message) { super(message); this.status = status; }
@@ -225,7 +226,7 @@ export function createApi(db) {
 
   // ---------- Продажи ----------
   const sales = {
-    list({ from = '', to = '', customer_id = '', channel = '' } = {}) {
+    list({ from = '', to = '', customer_id = '', channel = '', limit = 500 } = {}) {
       let sql = `SELECT s.*, c.name AS customer_name, u.name AS user_name,
           (SELECT GROUP_CONCAT(name || ' × ' || (CASE WHEN qty = CAST(qty AS INTEGER) THEN CAST(qty AS INTEGER) ELSE qty END), ', ') FROM sale_items i WHERE i.sale_id = s.id) AS items_text
         FROM sales s LEFT JOIN customers c ON c.id = s.customer_id LEFT JOIN users u ON u.id = s.user_id WHERE 1=1`;
@@ -234,7 +235,7 @@ export function createApi(db) {
       if (to) { sql += ' AND date(s.created_at) <= date(?)'; p.push(to); }
       if (customer_id) { sql += ' AND s.customer_id = ?'; p.push(num(customer_id)); }
       if (channel) { sql += ' AND s.channel = ?'; p.push(channel); }
-      sql += ' ORDER BY s.created_at DESC, s.id DESC LIMIT 500';
+      sql += ` ORDER BY s.created_at DESC, s.id DESC LIMIT ${Math.max(1, Math.min(100000, Math.floor(num(limit, 500))))}`;
       return all(sql, ...p);
     },
     get(id) {
@@ -726,8 +727,36 @@ export function createApi(db) {
     };
   };
 
-  // ---------- Экспорт CSV ----------
-  const csv = (rows, cols) => {
+  // ---------- Экспорт в CSV и Excel ----------
+  const LABELS = {
+    status: { done: 'Выполнен', cancelled: 'Отменён', new: 'Новый', ordered: 'Заказан', confirmed: 'Подтверждён', ready: 'Готов', shipped: 'Отправлен', draft: 'Ожидается', received: 'Принята' },
+    payment: { cash: 'Наличные', card: 'Карта', transfer: 'Перевод', debt: 'В долг', online: 'Онлайн' },
+    channel: { store: 'Магазин', online: 'Интернет-магазин' },
+    delivery: { pickup: 'Самовывоз', delivery: 'Доставка' },
+  };
+  const label = (kind) => (r, k) => LABELS[kind][r[k]] ?? r[k];
+  // [ключ, заголовок, тип для Excel, преобразование]
+  const EXPORTS = {
+    customers: { title: 'Клиенты', rows: () => customers.list(), cols: [['id', 'ID', 'number'], ['name', 'Имя'], ['phone', 'Телефон', 'text'], ['email', 'Email'], ['debt', 'Долг', 'money'], ['sales_count', 'Покупок', 'number'], ['total_spent', 'Сумма покупок', 'money'], ['last_purchase', 'Последняя покупка'], ['notes', 'Заметки']], totals: ['debt', 'total_spent'] },
+    products: { title: 'Товары', rows: () => products.list(), cols: [['id', 'ID', 'number'], ['sku', 'Артикул', 'text'], ['name', 'Название'], ['category', 'Категория'], ['unit', 'Ед.'], ['price', 'Цена', 'money'], ['cost', 'Закупка', 'money'], ['stock', 'Остаток', 'number'], ['min_stock', 'Мин. остаток', 'number'], ['reserved', 'Отложено', 'number'], ['barcode', 'Штрихкод', 'text'], ['online', 'В магазине', 'text', (r) => (r.online ? 'да' : 'нет')], ['description', 'Описание']] },
+    sales: { title: 'Продажи', rows: (q) => sales.list({ ...q, limit: 100000 }), cols: [['id', '№', 'number'], ['created_at', 'Дата'], ['channel', 'Канал', 'text', label('channel')], ['customer_name', 'Клиент'], ['items_text', 'Товары'], ['discount', 'Скидка', 'money'], ['delivery', 'Доставка', 'money'], ['total', 'Сумма', 'money'], ['cost_total', 'Себестоимость', 'money'], ['profit', 'Прибыль', 'money', (r) => round2(r.total - r.cost_total)], ['payment', 'Оплата', 'text', label('payment')], ['user_name', 'Продавец'], ['status', 'Статус', 'text', label('status')], ['note', 'Комментарий']], totals: ['discount', 'delivery', 'total', 'cost_total', 'profit'] },
+    preorders: { title: 'Предзаказы', rows: () => preorders.list(), cols: [['id', '№', 'number'], ['created_at', 'Создан'], ['customer_name', 'Клиент'], ['customer_phone', 'Телефон', 'text'], ['product_name', 'Товар'], ['qty', 'Кол-во', 'number'], ['deposit', 'Предоплата', 'money'], ['due_date', 'Срок'], ['status', 'Статус', 'text', label('status')], ['note', 'Комментарий']], totals: ['deposit'] },
+    orders: { title: 'Онлайн-заказы', rows: () => orders.list(), cols: [['code', 'Номер', 'text'], ['created_at', 'Создан'], ['name', 'Клиент'], ['phone', 'Телефон', 'text'], ['delivery', 'Получение', 'text', label('delivery')], ['address', 'Адрес'], ['items_text', 'Товары'], ['total', 'Сумма', 'money'], ['payment', 'Оплата', 'text', label('payment')], ['status', 'Статус', 'text', label('status')], ['comment', 'Комментарий']], totals: ['total'] },
+    expenses: { title: 'Расходы', rows: (q) => expenses.list(q), cols: [['date', 'Дата'], ['category', 'Категория'], ['amount', 'Сумма', 'money'], ['note', 'Комментарий']], totals: ['amount'] },
+    purchases: { title: 'Закупки', rows: () => purchases.list(), cols: [['id', '№', 'number'], ['created_at', 'Создана'], ['received_at', 'Принята'], ['supplier_name', 'Поставщик'], ['items_text', 'Товары'], ['total', 'Сумма', 'money'], ['status', 'Статус', 'text', label('status')], ['note', 'Комментарий']], totals: ['total'] },
+  };
+  const exportTable = (entity, q = {}) => {
+    const e = EXPORTS[entity];
+    if (!e) throw new HttpError(404, 'Неизвестный раздел для экспорта');
+    const rows = e.rows(q).map((r) => {
+      const o = { ...r };
+      for (const [k, , , fn] of e.cols) if (fn) o[k] = fn(r, k);
+      return o;
+    });
+    return { title: e.title, rows, cols: e.cols, totals: e.totals || [] };
+  };
+  const exportCsv = (entity, q) => {
+    const { rows, cols } = exportTable(entity, q);
     const esc = (v) => {
       const s = v === null || v === undefined ? '' : String(v);
       return /[";\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -735,18 +764,181 @@ export function createApi(db) {
     // Разделитель «;» и BOM — чтобы файл корректно открывался в русском Excel
     return '﻿' + [cols.map((c) => esc(c[1])).join(';'), ...rows.map((r) => cols.map((c) => esc(r[c[0]])).join(';'))].join('\r\n');
   };
-  const exportCsv = (entity) => {
-    switch (entity) {
-      case 'customers': return csv(customers.list(), [['id', 'ID'], ['name', 'Имя'], ['phone', 'Телефон'], ['email', 'Email'], ['debt', 'Долг'], ['sales_count', 'Покупок'], ['total_spent', 'Сумма покупок'], ['last_purchase', 'Последняя покупка'], ['notes', 'Заметки']]);
-      case 'products': return csv(products.list(), [['id', 'ID'], ['sku', 'Артикул'], ['name', 'Название'], ['category', 'Категория'], ['unit', 'Ед.'], ['price', 'Цена'], ['cost', 'Закупка'], ['stock', 'Остаток'], ['min_stock', 'Мин. остаток'], ['reserved', 'В предзаказах']]);
-      case 'sales': return csv(sales.list(), [['id', '№'], ['created_at', 'Дата'], ['customer_name', 'Клиент'], ['items_text', 'Товары'], ['discount', 'Скидка'], ['total', 'Сумма'], ['cost_total', 'Себестоимость'], ['payment', 'Оплата'], ['user_name', 'Продавец'], ['status', 'Статус'], ['note', 'Комментарий']]);
-      case 'preorders': return csv(preorders.list(), [['id', '№'], ['created_at', 'Создан'], ['customer_name', 'Клиент'], ['customer_phone', 'Телефон'], ['product_name', 'Товар'], ['qty', 'Кол-во'], ['deposit', 'Предоплата'], ['due_date', 'Срок'], ['status', 'Статус'], ['note', 'Комментарий']]);
-      case 'orders': return csv(orders.list(), [['code', 'Номер'], ['created_at', 'Создан'], ['name', 'Клиент'], ['phone', 'Телефон'], ['delivery', 'Получение'], ['address', 'Адрес'], ['items_text', 'Товары'], ['total', 'Сумма'], ['payment', 'Оплата'], ['status', 'Статус'], ['comment', 'Комментарий']]);
-      case 'expenses': return csv(expenses.list(), [['date', 'Дата'], ['category', 'Категория'], ['amount', 'Сумма'], ['note', 'Комментарий']]);
-      case 'purchases': return csv(purchases.list(), [['id', '№'], ['created_at', 'Создана'], ['received_at', 'Принята'], ['supplier_name', 'Поставщик'], ['items_text', 'Товары'], ['total', 'Сумма'], ['status', 'Статус'], ['note', 'Комментарий']]);
-      default: throw new HttpError(404, 'Неизвестный раздел для экспорта');
-    }
+  const toSheet = ({ title, rows, cols, totals }) => ({
+    name: title, rows,
+    columns: cols.map(([key, header, type]) => ({ key, header, type })),
+    totals: totals.length ? Object.fromEntries(totals.map((k) => [k, true])) : null,
+  });
+  const exportXlsx = (entity, q) => writeXlsx([toSheet(exportTable(entity, q))]);
+
+  // Отчёт за период: сводка, продажи по дням, товары, категории, продажи и расходы
+  const reportXlsx = ({ days = 30 } = {}) => {
+    const d = dashboard({ days });
+    const k = d.kpi;
+    const cur = settings.get().currency;
+    const from = d.series[0]?.day || '', to = d.series[d.series.length - 1]?.day || '';
+    const ch = (v) => (v === null ? 'нет данных' : `${v > 0 ? '+' : ''}${v}%`);
+    const summary = [
+      ['Период', `${from} — ${to} (${d.days} дн.)`], ['Валюта', cur],
+      ['Выручка', k.revenue], ['Изменение выручки к прошлому периоду', ch(k.revenue_change)],
+      ['Валовая прибыль', k.profit], ['Маржа, %', k.margin],
+      ['Расходы', k.expenses], ['Чистая прибыль', k.net_profit],
+      ['Количество продаж', k.count], ['Средний чек', k.avg_check],
+      ...d.by_channel.map((c) => [`Выручка: ${LABELS.channel[c.channel] || c.channel}`, round2(c.revenue)]),
+      ['Склад по закупочным ценам', k.stock_cost], ['Склад по ценам продажи', k.stock_retail],
+      ['Долги клиентов', k.debt_total], ['Клиентов в базе', k.customers_total],
+    ].map(([name, value]) => ({ name, value }));
+    const allProducts = all(`
+      SELECT i.name, COALESCE(NULLIF(p.category,''),'Без категории') AS category, SUM(i.qty) AS qty,
+        SUM(i.qty * i.price) AS revenue, SUM(i.qty * i.cost) AS cost, SUM(i.qty * (i.price - i.cost)) AS profit
+      FROM sale_items i JOIN sales s ON s.id = i.sale_id LEFT JOIN products p ON p.id = i.product_id
+      WHERE s.status = 'done' AND date(s.created_at) >= ?
+      GROUP BY COALESCE(i.product_id, i.name) ORDER BY revenue DESC`, from).map((r) => ({ ...r, revenue: round2(r.revenue), cost: round2(r.cost), profit: round2(r.profit) }));
+    const salesT = exportTable('sales', { from, to });
+    salesT.rows = salesT.rows.filter((r) => r.status !== LABELS.status.cancelled);
+    const expT = exportTable('expenses', { from, to });
+    return writeXlsx([
+      { name: 'Сводка', columns: [{ key: 'name', header: 'Показатель', width: 40 }, { key: 'value', header: 'Значение', type: 'money', width: 22 }], rows: summary },
+      { name: 'По дням', columns: [{ key: 'day', header: 'Дата' }, { key: 'count', header: 'Продаж', type: 'number' }, { key: 'revenue', header: 'Выручка', type: 'money' }, { key: 'profit', header: 'Прибыль', type: 'money' }], rows: d.series, totals: { count: true, revenue: true, profit: true } },
+      { name: 'Товары', columns: [{ key: 'name', header: 'Товар' }, { key: 'category', header: 'Категория' }, { key: 'qty', header: 'Продано', type: 'number' }, { key: 'revenue', header: 'Выручка', type: 'money' }, { key: 'cost', header: 'Себестоимость', type: 'money' }, { key: 'profit', header: 'Прибыль', type: 'money' }], rows: allProducts, totals: { qty: true, revenue: true, cost: true, profit: true } },
+      { name: 'Категории', columns: [{ key: 'category', header: 'Категория' }, { key: 'revenue', header: 'Выручка', type: 'money' }], rows: d.by_category.map((c) => ({ ...c, revenue: round2(c.revenue) })), totals: { revenue: true } },
+      toSheet({ ...salesT, title: 'Продажи' }),
+      toSheet({ ...expT, title: 'Расходы' }),
+    ]);
   };
 
-  return { db, settings, customers, products, sales, preorders, suppliers, purchases, reorder, expenses, shop, orders, dashboard, exportCsv };
+  // ---------- Импорт из Excel / CSV ----------
+  const norm = (h) => String(h ?? '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/g, '');
+  const IMPORT_FIELDS = {
+    products: {
+      id: ['id', 'ид'], sku: ['артикул', 'sku', 'код', 'кодтовара'], name: ['название', 'наименование', 'товар', 'name', 'наименованиетовара'],
+      category: ['категория', 'группа', 'category'], unit: ['ед', 'единица', 'едизм', 'единицаизмерения', 'unit'],
+      price: ['цена', 'ценапродажи', 'розничнаяцена', 'price'], cost: ['закупка', 'закупочнаяцена', 'себестоимость', 'cost', 'ценазакупки'],
+      stock: ['остаток', 'количество', 'колво', 'stock', 'qty'], min_stock: ['минимальныйостаток', 'миностаток', 'мин', 'min', 'minstock'],
+      barcode: ['штрихкод', 'barcode', 'ean'], online: ['вмагазине', 'онлайн', 'online', 'показыватьвмагазине'], description: ['описание', 'description'],
+    },
+    customers: {
+      id: ['id', 'ид'], name: ['имя', 'клиент', 'фио', 'name', 'название', 'наименование'], phone: ['телефон', 'phone', 'тел', 'номер', 'номертелефона'],
+      email: ['email', 'почта', 'емейл', 'электроннаяпочта', 'email'], notes: ['заметки', 'комментарий', 'примечание', 'notes'],
+    },
+  };
+  const parseNum = (v) => {
+    if (typeof v === 'number') return v;
+    const s = String(v ?? '').replace(/[\s ]/g, '').replace(/[^\d,.-]/g, '');
+    if (!s) return String(v ?? '').trim() ? NaN : null;
+    const n = Number(s.includes(',') && !s.includes('.') ? s.replace(',', '.') : s.replace(/,/g, ''));
+    return Number.isFinite(n) ? n : NaN;
+  };
+  const yes = (v) => !/^(0|нет|no|false|ложь|-)$/i.test(String(v).trim());
+
+  const importTable = (entity, buf, { dryRun = true } = {}) => {
+    const fields = IMPORT_FIELDS[entity];
+    if (!fields) throw new HttpError(404, 'Неизвестный раздел для импорта');
+    let table;
+    try { table = readTable(buf); } catch (e) { throw new HttpError(400, e.message); }
+    // Ищем строку заголовков среди первых 10 строк
+    let headerRow = -1, map = {};
+    for (let i = 0; i < Math.min(10, table.length); i++) {
+      const m = {}; const usedCols = new Set();
+      const heads = (table[i] || []).map(norm);
+      // Сначала точные совпадения, затем начало заголовка («Цена, сум» → «цена»)
+      for (const exact of [true, false]) heads.forEach((n, ci) => {
+        if (!n || usedCols.has(ci)) return;
+        for (const [f, syn] of Object.entries(fields)) {
+          if (m[f] !== undefined) continue;
+          if (syn.some((x) => (exact ? n === x : x.length >= 3 && n.startsWith(x)))) { m[f] = ci; usedCols.add(ci); break; }
+        }
+      });
+      if (m.name !== undefined) { headerRow = i; map = m; break; }
+    }
+    if (headerRow < 0) throw new HttpError(400, `Не найдена строка заголовков. Нужна колонка «${entity === 'products' ? 'Название' : 'Имя'}»`);
+    const columns = Object.keys(map);
+    const result = { created: 0, updated: 0, unchanged: 0, skipped: 0, errors: [], preview: [], columns, total: 0 };
+    const cell = (row, f) => (map[f] === undefined ? undefined : row[map[f]]);
+    const has = (row, f) => { const v = cell(row, f); return v !== undefined && String(v).trim() !== ''; };
+
+    db.exec('SAVEPOINT import');
+    try {
+      for (let i = headerRow + 1; i < table.length; i++) {
+        const row = table[i] || [];
+        if (!row.some((v) => String(v).trim() !== '')) continue;
+        result.total++;
+        const line = i + 1;
+        try {
+          if (!has(row, 'name')) throw new HttpError(400, 'пустое название');
+          let action;
+          if (entity === 'products') {
+            const b = {};
+            for (const f of ['sku', 'name', 'category', 'unit', 'barcode', 'description']) if (has(row, f)) b[f] = str(cell(row, f));
+            for (const f of ['price', 'cost', 'min_stock', 'stock']) if (has(row, f)) {
+              const n = parseNum(cell(row, f));
+              if (Number.isNaN(n) || n < 0) throw new HttpError(400, `некорректное число в колонке «${f === 'price' ? 'Цена' : f === 'cost' ? 'Закупка' : f === 'stock' ? 'Остаток' : 'Мин. остаток'}»`);
+              b[f] = n;
+            }
+            if (has(row, 'online')) b.online = yes(cell(row, 'online')) ? 1 : 0;
+            const id = has(row, 'id') ? parseNum(cell(row, 'id')) : null;
+            const existing = (id && one('SELECT * FROM products WHERE id = ?', id))
+              || (b.sku && one('SELECT * FROM products WHERE sku = ? COLLATE NOCASE AND sku <> \'\'', b.sku))
+              || (b.barcode && one('SELECT * FROM products WHERE barcode = ? AND barcode <> \'\'', b.barcode))
+              || one('SELECT * FROM products WHERE name = ? COLLATE NOCASE', b.name);
+            if (existing) {
+              const { stock, ...rest } = b;
+              const changed = Object.entries(rest).some(([k, v]) => String(existing[k] ?? '') !== String(v)) || existing.archived;
+              const stockChanged = stock !== undefined && stock !== existing.stock;
+              if (changed) products.update(existing.id, { ...rest, archived: 0 });
+              if (stockChanged) moveStock(existing.id, stock - existing.stock, 'adjust', 'Импорт из Excel');
+              action = changed || stockChanged ? 'updated' : 'unchanged';
+              if (action !== 'unchanged') result.preview.length < 50 && result.preview.push({ line, action, name: b.name, details: stockChanged ? `остаток ${existing.stock} → ${stock}` : '' });
+            } else {
+              const id2 = Number(run(`INSERT INTO products (sku, name, category, unit, price, cost, stock, min_stock, description, barcode, online)
+                VALUES (?,?,?,?,?,?,0,?,?,?,?)`, b.sku || '', b.name, b.category || '', b.unit || 'шт', b.price || 0, b.cost || 0, b.min_stock || 0, b.description || '', b.barcode || '', b.online ?? 1).lastInsertRowid);
+              if (b.stock) moveStock(id2, b.stock, 'in', 'Импорт из Excel');
+              action = 'created';
+              result.preview.length < 50 && result.preview.push({ line, action, name: b.name, details: b.stock ? `остаток ${b.stock}` : '' });
+            }
+          } else {
+            const b = {};
+            for (const f of ['name', 'phone', 'email', 'notes']) if (has(row, f)) b[f] = str(cell(row, f));
+            const id = has(row, 'id') ? parseNum(cell(row, 'id')) : null;
+            const digits = (b.phone || '').replace(/\D/g, '');
+            const existing = (id && one('SELECT * FROM customers WHERE id = ?', id))
+              || (digits.length >= 7 && all("SELECT * FROM customers WHERE phone <> ''").find((c) => c.phone.replace(/\D/g, '').endsWith(digits.slice(-9))))
+              || (!digits && one('SELECT * FROM customers WHERE name = ? COLLATE NOCASE', b.name));
+            if (existing) {
+              const changed = Object.entries(b).some(([k, v]) => String(existing[k] ?? '') !== v);
+              if (changed) customers.update(existing.id, b);
+              action = changed ? 'updated' : 'unchanged';
+              if (changed) result.preview.length < 50 && result.preview.push({ line, action, name: b.name, details: b.phone || '' });
+            } else {
+              run('INSERT INTO customers (name, phone, email, notes) VALUES (?,?,?,?)', b.name, b.phone || '', b.email || '', b.notes || '');
+              action = 'created';
+              result.preview.length < 50 && result.preview.push({ line, action, name: b.name, details: b.phone || '' });
+            }
+          }
+          result[action]++;
+        } catch (e) {
+          if (!(e instanceof HttpError)) throw e;
+          result.skipped++;
+          if (result.errors.length < 50) result.errors.push({ line, message: e.message });
+        }
+      }
+      if (result.total > 5000) throw new HttpError(400, 'Слишком много строк: максимум 5000 за раз');
+      db.exec(dryRun ? 'ROLLBACK TO import' : 'RELEASE import');
+      if (dryRun) db.exec('RELEASE import');
+    } catch (e) {
+      db.exec('ROLLBACK TO import'); db.exec('RELEASE import');
+      throw e;
+    }
+    result.dry_run = dryRun;
+    return result;
+  };
+
+  // Шаблон для импорта
+  const importTemplate = (entity) => {
+    if (entity === 'products') return writeXlsx([{ name: 'Товары', columns: ['Артикул', 'Название', 'Категория', 'Ед.', 'Цена', 'Закупка', 'Остаток', 'Мин. остаток', 'Штрихкод', 'В магазине', 'Описание'].map((h, i) => ({ key: 'c' + i, header: h, type: [4, 5, 6, 7].includes(i) ? 'number' : 'text' })), rows: [{ c0: 'A-001', c1: 'Пример товара', c2: 'Категория', c3: 'шт', c4: 150000, c5: 100000, c6: 10, c7: 2, c8: '', c9: 'да', c10: 'Описание для интернет-магазина' }] }]);
+    if (entity === 'customers') return writeXlsx([{ name: 'Клиенты', columns: ['Имя', 'Телефон', 'Email', 'Заметки'].map((h, i) => ({ key: 'c' + i, header: h, type: 'text' })), rows: [{ c0: 'Иван Петров', c1: '+998 90 123 45 67', c2: '', c3: 'Постоянный клиент' }] }]);
+    throw new HttpError(404, 'Неизвестный шаблон');
+  };
+
+  return { db, settings, customers, products, sales, preorders, suppliers, purchases, reorder, expenses, shop, orders, dashboard, exportCsv, exportXlsx, reportXlsx, importTable, importTemplate };
 }

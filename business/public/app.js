@@ -126,6 +126,88 @@ async function refreshBadges() {
   } catch { /* не критично */ }
 }
 
+
+// ---------- Excel: экспорт и импорт ----------
+const XLS_ICON = '<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9zM14 3v6h6M9 13l4 5M13 13l-4 5"/></svg>';
+const exportBtns = (name) => `<span class="btn-group"><a class="btn" data-export="${name}" href="/api/export/${name}.xlsx" title="Скачать таблицу Excel">${XLS_ICON}Excel</a><a class="btn" data-export="${name}" href="/api/export/${name}.csv" title="Скачать CSV">CSV</a></span>`;
+const importBtn = (name) => `<button class="btn" data-import="${name}" title="Загрузить из Excel или CSV">${XLS_ICON}Импорт</button>`;
+// Для продаж и расходов выгружаем выбранный период
+document.addEventListener('click', (e) => {
+  const a = e.target.closest('a[data-export]');
+  if (a) {
+    const from = $('#from')?.value, to = $('#to')?.value;
+    const base = a.getAttribute('href').split('?')[0];
+    a.href = from && to && ['sales', 'expenses'].includes(a.dataset.export) ? `${base}?from=${from}&to=${to}` : base;
+    return;
+  }
+  const b = e.target.closest('button[data-import]');
+  if (b) importDialog(b.dataset.import, () => router());
+});
+
+function readFileB64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1] || '');
+    r.onerror = () => reject(new Error('Не удалось прочитать файл'));
+    r.readAsDataURL(file);
+  });
+}
+function importDialog(entity, onDone) {
+  const what = entity === 'products' ? 'товары' : 'клиентов';
+  const cols = entity === 'products'
+    ? '<b>Название</b> (обязательно), Артикул, Категория, Ед., Цена, Закупка, Остаток, Мин. остаток, Штрихкод, В магазине, Описание'
+    : '<b>Имя</b> (обязательно), Телефон, Email, Заметки';
+  const match = entity === 'products' ? 'по ID, артикулу, штрихкоду или названию' : 'по ID или телефону';
+  const body = openModal(`Импорт: ${what}`, `
+    <div class="import">
+      <p class="muted small" style="margin-top:0">Загрузите файл Excel (.xlsx) или CSV. Первая строка — заголовки колонок: ${cols}. Порядок колонок любой, лишние колонки игнорируются.</p>
+      <p class="muted small">Существующие записи находятся ${match} и обновляются, новые добавляются.${entity === 'products' ? ' Если указан остаток, он выставляется как при инвентаризации.' : ''}</p>
+      <div class="toolbar" style="margin:10px 0"><a class="btn" href="/api/template/${entity}.xlsx">${XLS_ICON}Скачать шаблон</a><a class="btn" href="/api/export/${entity}.xlsx">${XLS_ICON}Текущие данные</a></div>
+      <label class="drop" id="drop"><input type="file" id="file" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv" hidden><span id="drop-text">Выберите файл или перетащите его сюда</span></label>
+      <div id="result"></div>
+      <div class="form-actions"><button type="button" data-close>Отмена</button><button class="primary" id="go" disabled>Импортировать</button></div>
+    </div>`, { wide: true });
+  let b64 = '';
+  const show = (r) => {
+    const n = (v) => `<b>${v}</b>`;
+    $('#result', body).innerHTML = `
+      <div class="import-sum">
+        <div><span>Новых</span>${n(r.created)}</div><div><span>Обновится</span>${n(r.updated)}</div>
+        <div><span>Без изменений</span>${n(r.unchanged)}</div><div class="${r.skipped ? 'bad' : ''}"><span>С ошибками</span>${n(r.skipped)}</div>
+      </div>
+      ${r.errors.length ? `<div class="alert">${r.errors.map((e) => `Строка ${e.line}: ${esc(e.message)}`).join('<br>')}</div>` : ''}
+      ${r.preview.length ? `<div class="table-wrap" style="max-height:260px;overflow:auto"><table><thead><tr><th>Строка</th><th></th><th>Название</th><th>Детали</th></tr></thead><tbody>
+        ${r.preview.map((x) => `<tr><td class="muted">${x.line}</td><td>${x.action === 'created' ? '<span class="pill ok">новый</span>' : '<span class="pill accent">обновление</span>'}</td><td>${esc(x.name)}</td><td class="small muted">${esc(x.details)}</td></tr>`).join('')}
+      </tbody></table></div>` : ''}`;
+  };
+  const pick = guard(async (file) => {
+    if (!file) return;
+    if (file.size > 10e6) throw new Error('Файл больше 10 МБ');
+    $('#drop-text', body).textContent = file.name;
+    $('#go', body).disabled = true;
+    $('#result', body).innerHTML = '<div class="muted small">Проверяю файл…</div>';
+    b64 = await readFileB64(file);
+    try {
+      const r = await api(`/import/${entity}`, { method: 'POST', body: { file: b64, dry_run: true } });
+      show(r);
+      $('#go', body).disabled = !(r.created + r.updated);
+      $('#go', body).textContent = r.created + r.updated ? `Импортировать (${r.created + r.updated})` : 'Нечего импортировать';
+    } catch (e) { $('#result', body).innerHTML = `<div class="alert">${esc(e.message)}</div>`; throw e; }
+  });
+  $('#file', body).onchange = (e) => pick(e.target.files[0]);
+  const drop = $('#drop', body);
+  drop.ondragover = (e) => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = (e) => { e.preventDefault(); drop.classList.remove('over'); pick(e.dataTransfer.files[0]); };
+  $('#go', body).onclick = guard(async () => {
+    $('#go', body).disabled = true;
+    const r = await api(`/import/${entity}`, { method: 'POST', body: { file: b64, dry_run: false } });
+    closeModal();
+    toast(`Импорт завершён: новых ${r.created}, обновлено ${r.updated}${r.skipped ? `, пропущено ${r.skipped}` : ''}`);
+    onDone?.();
+  });
+}
+
 // ---------- Дашборд ----------
 function changeTag(v, label) {
   if (v === null || v === undefined) return `<div class="sub">${label}: нет данных</div>`;
@@ -164,14 +246,22 @@ const shortNum = (v) => (v >= 1e6 ? `${nf.format(v / 1e6)} млн` : v >= 1e3 ? 
 
 async function renderDashboard() {
   const d = await api(`/dashboard?days=${state.dashDays}`);
-  const k = d.kpi;
+  // Если сервер старой версии, части полей нет — показываем то, что есть, и подсказку
+  const outdated = !Array.isArray(d.by_channel) || !Array.isArray(d.active_orders);
+  for (const key of ['series', 'top_products', 'by_category', 'top_customers', 'low_stock', 'active_preorders', 'slow_movers', 'expenses_by_category', 'by_channel', 'active_orders', 'reorder']) if (!Array.isArray(d[key])) d[key] = [];
+  const k = { revenue: 0, profit: 0, count: 0, avg_check: 0, margin: 0, expenses: 0, net_profit: 0, today_revenue: 0, today_count: 0, stock_cost: 0, stock_retail: 0, debt_total: 0, online_new: 0, ...(d.kpi || {}) };
+  d.days = d.days || state.dashDays;
   const maxTop = Math.max(1, ...d.top_products.map((p) => p.revenue));
   const maxCat = Math.max(1, ...d.by_category.map((c) => c.revenue));
   view.innerHTML = `
     <div class="page-head">
       <h1>Дашборд</h1>
-      <div class="segmented" id="days">${[7, 30, 90, 365].map((n) => `<button data-d="${n}" class="${n === state.dashDays ? 'on' : ''}">${n === 365 ? 'Год' : n + ' дн.'}</button>`).join('')}</div>
+      <div class="toolbar">
+        <div class="segmented" id="days">${[7, 30, 90, 365].map((n) => `<button data-d="${n}" class="${n === state.dashDays ? 'on' : ''}">${n === 365 ? 'Год' : n + ' дн.'}</button>`).join('')}</div>
+        <a class="btn" href="/api/export/report.xlsx?days=${d.days}" title="Сводка, продажи по дням, товары, категории, продажи и расходы за период">${XLS_ICON}Отчёт в Excel</a>
+      </div>
     </div>
+    ${outdated ? '<div class="alert">Сервер работает на старой версии программы, поэтому часть данных не показывается. Закройте окно с запущенным start.bat и запустите start.bat снова.</div>' : ''}
     ${d.low_stock.length ? `<div class="alert">⚠ Низкий остаток у ${d.low_stock.length} ${plural(d.low_stock.length, 'товара', 'товаров', 'товаров')}: ${d.low_stock.slice(0, 4).map((p) => esc(p.name)).join(', ')}${d.low_stock.length > 4 ? '…' : ''}. <a href="#/products">Открыть склад</a></div>` : ''}
     <div class="grid kpis">
       <div class="card kpi"><div class="label">Выручка за ${d.days} дн.</div><div class="value">${kmoney(k.revenue)}</div>${changeTag(k.revenue_change, 'к прошлому периоду')}</div>
@@ -240,7 +330,7 @@ async function renderProducts(id) {
       <div class="toolbar">
         <input class="search" id="q" placeholder="Поиск: название, артикул, категория">
         <label class="small muted" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="low" style="width:auto"> Только низкий остаток</label>
-        ${isOwner() ? `<a class="btn" href="/api/export/products.csv">Экспорт CSV</a>
+        ${isOwner() ? `${exportBtns('products')}${importBtn('products')}
         <button class="primary" id="add">+ Товар</button>` : ''}
       </div>
     </div>
@@ -361,7 +451,7 @@ async function productCard(id, onChanged) {
 async function renderCustomers(id) {
   view.innerHTML = `
     <div class="page-head"><h1>Клиенты</h1>
-      <div class="toolbar"><input class="search" id="q" placeholder="Поиск: имя, телефон, email"><label class="small muted check"><input type="checkbox" id="debtors" ${id === 'debtors' ? 'checked' : ''}> Только должники</label>${isOwner() ? '<a class="btn" href="/api/export/customers.csv">Экспорт CSV</a>' : ''}<button class="primary" id="add">+ Клиент</button></div>
+      <div class="toolbar"><input class="search" id="q" placeholder="Поиск: имя, телефон, email"><label class="small muted check"><input type="checkbox" id="debtors" ${id === 'debtors' ? 'checked' : ''}> Только должники</label>${isOwner() ? exportBtns('customers') + importBtn('customers') : ''}<button class="primary" id="add">+ Клиент</button></div>
     </div>
     <div class="table-wrap" id="list"></div>`;
   const load = guard(async () => {
@@ -535,7 +625,7 @@ async function renderSales() {
       <div class="toolbar">
         <label class="small muted">с <input type="date" id="from" value="${from.toISOString().slice(0, 10)}" style="width:auto"></label>
         <label class="small muted">по <input type="date" id="to" value="${today()}" style="width:auto"></label>
-        ${isOwner() ? '<a class="btn" href="/api/export/sales.csv">Экспорт CSV</a>' : ''}
+        ${isOwner() ? exportBtns('sales') : ''}
         <a class="btn primary" href="#/pos" style="background:var(--accent);color:#fff;border-color:var(--accent)">+ Продажа</a>
       </div>
     </div>
@@ -595,7 +685,7 @@ async function renderPreorders() {
     <div class="page-head"><h1>Предзаказы</h1>
       <div class="toolbar">
         <div class="segmented" id="flt"><button data-s="active" class="on">Активные</button><button data-s="done">Выданные</button><button data-s="cancelled">Отменённые</button><button data-s="">Все</button></div>
-        ${isOwner() ? '<a class="btn" href="/api/export/preorders.csv">Экспорт CSV</a>' : ''}
+        ${isOwner() ? exportBtns('preorders') : ''}
         <button class="primary" id="add">+ Предзаказ</button>
       </div>
     </div>
@@ -668,7 +758,7 @@ async function renderOrders(id) {
       <div class="toolbar">
         <div class="segmented" id="flt"><button data-s="active" class="on">В работе</button><button data-s="done">Выполненные</button><button data-s="cancelled">Отменённые</button><button data-s="">Все</button></div>
         <a class="btn" href="/shop" target="_blank" rel="noopener">Открыть магазин ↗</a>
-        ${isOwner() ? '<a class="btn" href="/api/export/orders.csv">Экспорт CSV</a>' : ''}
+        ${isOwner() ? exportBtns('orders') : ''}
       </div>
     </div>
     <p class="muted small" style="margin-top:-8px">Покупатели оформляют заказы на странице <a href="/shop" target="_blank">/shop</a>. Товар из заказа сразу откладывается, а при выдаче создаётся продажа и товар списывается со склада.</p>
@@ -738,7 +828,7 @@ async function renderPurchases(tab = 'list') {
     <div class="page-head"><h1>Закупки</h1>
       <div class="toolbar">
         <div class="segmented" id="tabs"><button data-t="list">Закупки</button><button data-t="reorder">Что дозаказать <span class="badge" id="re-count" hidden></span></button><button data-t="suppliers">Поставщики</button></div>
-        <a class="btn" href="/api/export/purchases.csv">Экспорт CSV</a>
+        ${exportBtns('purchases')}
         <button class="primary" id="add">+ Закупка</button>
       </div>
     </div>
@@ -879,7 +969,7 @@ async function renderExpenses() {
       <div class="toolbar">
         <label class="small muted">с <input type="date" id="from" value="${from.toISOString().slice(0, 10)}" style="width:auto"></label>
         <label class="small muted">по <input type="date" id="to" value="${today()}" style="width:auto"></label>
-        <a class="btn" href="/api/export/expenses.csv">Экспорт CSV</a>
+        ${exportBtns('expenses')}
         <button class="primary" id="add">+ Расход</button>
       </div>
     </div>

@@ -110,6 +110,8 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
     ['GET', '/api/products', 'user', ({ q, user }) => hideCost(user, api.products.list(q))],
     ['GET', '/api/products/by-code', 'user', ({ q, user }) => hideCost(user, api.products.byCode(q.code))],
     ['POST', '/api/products', 'owner', ({ body }) => api.products.create(body)],
+    ['POST', '/api/import/products', 'owner', ({ body }) => importFile('products', body)],
+    ['POST', '/api/import/customers', 'owner', ({ body }) => importFile('customers', body)],
     ['POST', '/api/products/:id/image', 'owner', ({ p, body }) => saveImage(p.id, body.data)],
     ['DELETE', '/api/products/:id/image', 'owner', ({ p }) => { const { old } = api.products.setImage(p.id, ''); removeUpload(old); return api.products.get(p.id); }],
     ['GET', '/api/products/:id', 'user', ({ p, user }) => hideCost(user, api.products.get(p.id))],
@@ -152,6 +154,14 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
     const re = new RegExp('^' + pattern.replace(/:(\w+)/g, (_, k) => { keys.push(k); return '(\\d+)'; }) + '$');
     return { method, re, keys, access, handler };
   });
+
+  function importFile(entity, body) {
+    const b64 = String(body.file || '').replace(/^data:[^,]*,/, '');
+    if (!b64) throw new HttpError(400, 'Файл не выбран');
+    const buf = Buffer.from(b64, 'base64');
+    if (buf.length > 10e6) throw new HttpError(413, 'Файл больше 10 МБ');
+    return api.importTable(entity, buf, { dryRun: body.dry_run !== false });
+  }
 
   // Продавцу не показываем закупочные цены и себестоимость
   function hideCost(user, data) {
@@ -210,11 +220,21 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
           throw new HttpError(415, 'Ожидается JSON');
         }
 
-        const exp = url.pathname.match(/^\/api\/export\/(\w+)\.csv$/);
+        const exp = url.pathname.match(/^\/api\/(export|template)\/(\w+)\.(csv|xlsx)$/);
         if (exp && req.method === 'GET') {
           requireAccess('owner', user);
-          return send(res, 200, api.exportCsv(exp[1]), 'text/csv; charset=utf-8',
-            { 'Content-Disposition': `attachment; filename="${exp[1]}.csv"` });
+          const [, kind, name, ext] = exp;
+          const q = Object.fromEntries(url.searchParams);
+          const stamp = new Date().toISOString().slice(0, 10);
+          const file = `${kind === 'template' ? 'template-' : ''}${name}-${stamp}.${ext}`;
+          const disp = { 'Content-Disposition': `attachment; filename="${file}"` };
+          if (ext === 'csv' && kind === 'export') return send(res, 200, api.exportCsv(name, q), 'text/csv; charset=utf-8', disp);
+          if (ext === 'xlsx') {
+            const data = kind === 'template' ? api.importTemplate(name) : name === 'report' ? api.reportXlsx(q) : api.exportXlsx(name, q);
+            res.writeHead(200, { 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'Cache-Control': 'no-store', ...disp, ...SECURITY_HEADERS });
+            return res.end(data);
+          }
+          throw new HttpError(404, 'Неизвестный формат');
         }
         if (url.pathname === '/api/backup' && req.method === 'GET') {
           requireAccess('owner', user);
@@ -232,7 +252,7 @@ export function createServer(dbFile = DB_FILE, { demo = process.env.DEMO !== '0'
           if (!m) continue;
           requireAccess(r.access, user);
           const p = Object.fromEntries(r.keys.map((k, i) => [k, Number(m[i + 1])]));
-          const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req, url.pathname.endsWith('/image') ? 5e6 : 1e6) : {};
+          const body = ['POST', 'PUT'].includes(req.method) ? await readBody(req, url.pathname.endsWith('/image') ? 5e6 : url.pathname.startsWith('/api/import/') ? 15e6 : 1e6) : {};
           const result = await r.handler({ p, q: Object.fromEntries(url.searchParams), body, user, token, res, ip: req.socket.remoteAddress || '' });
           return send(res, req.method === 'POST' ? 201 : 200, result);
         }

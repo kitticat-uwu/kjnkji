@@ -177,3 +177,36 @@ test('поиск по штрихкоду и токен Telegram не отдаё�
   api.settings.update({ telegram_bot_token: '' });
   assert.equal(api.settings.get({ secrets: true }).telegram_bot_token, '123:secret', 'пустое поле не стирает токен');
 });
+
+test('Excel: экспорт читается обратно, импорт обновляет и добавляет', async () => {
+  const { readXlsx, writeXlsx } = await import('../server/xlsx.js');
+  const api = fresh();
+  const p = api.products.create({ name: 'Шлем', sku: 'H-1', price: 100, cost: 60, stock: 5 });
+  const rows = readXlsx(api.exportXlsx('products'));
+  assert.equal(rows[0][2], 'Название');
+  assert.equal(rows[1][2], 'Шлем');
+  assert.equal(rows[1][5], 100);
+
+  const file = writeXlsx([{ name: 'Лист', columns: ['Артикул', 'Наименование', 'Цена, сум', 'Кол-во'].map((header, i) => ({ key: 'c' + i, header })), rows: [
+    { c0: 'H-1', c1: 'Шлем', c2: '120 000', c3: 8 },
+    { c0: '', c1: 'Замок & <цепь>', c2: 50, c3: 2 },
+    { c0: '', c1: 'Плохой', c2: 'абв', c3: 1 },
+  ] }]);
+  const dry = api.importTable('products', file, { dryRun: true });
+  assert.deepEqual([dry.created, dry.updated, dry.skipped], [1, 1, 1]);
+  assert.equal(api.products.list().length, 1, 'пробный импорт ничего не меняет');
+
+  const res = api.importTable('products', file, { dryRun: false });
+  assert.equal(res.created, 1);
+  const after = api.products.get(p.id);
+  assert.equal(after.price, 120000);
+  assert.equal(after.stock, 8);
+  assert.equal(after.movements[0].type, 'adjust');
+  assert.ok(api.products.list().find((x) => x.name === 'Замок & <цепь>'));
+
+  const csv = Buffer.from('﻿Имя;Телефон\r\nАли;+998 90 111 22 33\r\n"Иванов; Пётр";\r\n');
+  assert.equal(api.importTable('customers', csv, { dryRun: false }).created, 2);
+  assert.equal(api.importTable('customers', Buffer.from('Имя,Телефон\nАли Обновлён,90 111 22 33\n'), { dryRun: false }).updated, 1);
+  assert.equal(api.customers.list().length, 2);
+  assert.ok(readXlsx(api.reportXlsx({ days: 7 })).length > 5);
+});

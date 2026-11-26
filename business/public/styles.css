@@ -175,3 +175,18 @@ body.auth-mode .layout { visibility: hidden; }
   .form { grid-template-columns: 1fr; }
   .search { width: 100%; }
 }
+
+/* Excel: экспорт и импорт */
+.btn .ico, button .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: var(--ok, #2f7a3a); stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+.btn-group { display: inline-flex; }
+.btn-group .btn { border-radius: 0; }
+.btn-group .btn:first-child { border-radius: 8px 0 0 8px; }
+.btn-group .btn:last-child { border-radius: 0 8px 8px 0; margin-left: -1px; color: var(--muted); }
+.drop { display: flex; align-items: center; justify-content: center; text-align: center; min-height: 96px; border: 2px dashed var(--border); border-radius: 12px; padding: 16px; cursor: pointer; color: var(--muted); margin-bottom: 12px; }
+.drop:hover, .drop.over { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.import-sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-bottom: 10px; }
+.import-sum div { background: var(--surface-2); border-radius: 10px; padding: 8px 10px; }
+.import-sum span { display: block; font-size: 12px; color: var(--muted); }
+.import-sum b { font-size: 20px; }
+.import-sum .bad b { color: var(--danger); }
+@media (max-width: 640px) { .import-sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

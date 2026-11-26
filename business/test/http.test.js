@@ -69,3 +69,22 @@ test('вход, роли и защита API', async () => {
   await call('/api/auth/logout', { method: 'POST', cookie: seller });
   assert.equal((await call('/api/customers', { cookie: seller })).status, 401);
 });
+
+test('Excel: выгрузка и импорт через HTTP только для владельца', async () => {
+  const login = await call('/api/auth/login', { method: 'POST', body: { username: 'owner', password: 'secret123' } });
+  const owner = login.cookie;
+  const x = await fetch(base + '/api/export/report.xlsx?days=30', { headers: { Cookie: owner } });
+  assert.equal(x.status, 200);
+  assert.match(x.headers.get('content-type'), /spreadsheetml/);
+  const buf = Buffer.from(await x.arrayBuffer());
+  assert.equal(buf.readUInt32LE(0), 0x04034b50);
+  assert.equal((await fetch(base + '/api/export/report.xlsx')).status, 401);
+  assert.equal((await fetch(base + '/api/template/products.xlsx', { headers: { Cookie: owner } })).status, 200);
+  const file = Buffer.from('Название;Цена;Остаток\nИмпорт-товар;10;3\n').toString('base64');
+  const dry = await call('/api/import/products', { method: 'POST', cookie: owner, body: { file } });
+  assert.equal(dry.data.dry_run, true);
+  assert.equal(dry.data.created, 1);
+  const done = await call('/api/import/products', { method: 'POST', cookie: owner, body: { file, dry_run: false } });
+  assert.equal(done.data.created, 1);
+  assert.equal((await call('/api/import/products', { method: 'POST', cookie: owner, body: {} })).status, 400);
+});
