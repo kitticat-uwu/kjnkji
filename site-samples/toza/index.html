@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Тоза — стирка ковров в Душанбе с вывозом</title>
+<meta name="description" content="«Тоза» — стирка ковров, паласов и курпачи в Душанбе. Заберём, выстираем вручную и привезём за 3 дня. Расчёт цены онлайн.">
+<meta name="theme-color" content="#19172E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23C4283A'/%3E%3Cpath d='M16 5l8 11-8 11-8-11z' fill='%23F2B233'/%3E%3Cpath d='M16 11l4 5-4 5-4-5z' fill='%2319172E'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+<script>document.documentElement.classList.add("js")</script>
+</head>
+<body>
+
+<header class="nav">
+  <a class="nav__logo" href="#top" aria-label="Тоза, в начало">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M16 2l9 14-9 14-9-14z" fill="var(--saffron)"/><path d="M16 9l4.5 7-4.5 7-4.5-7z" fill="var(--pom)"/><circle cx="16" cy="16" r="2" fill="var(--paper)"/></svg>
+    ТОЗА
+  </a>
+  <nav class="nav__links" aria-label="Разделы">
+    <a href="#how">Как стираем</a>
+    <a href="#compare">До / после</a>
+    <a href="#calc">Цены</a>
+    <a href="#reviews">Отзывы</a>
+    <a href="#faq">Вопросы</a>
+  </nav>
+  <a class="btn btn--small" href="#order">Вызвать курьера</a>
+</header>
+
+<main id="top">
+
+  <!-- HERO: ковёр, который можно отмыть курсором -->
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero__text">
+      <p class="kicker">Стирка ковров в Душанбе · с вывозом</p>
+      <h1 class="hero__title" id="hero-title">
+        <span class="line">Вернём</span>
+        <span class="line">ковру</span>
+        <span class="line line--accent">цвет<i aria-hidden="true">.</i></span>
+      </h1>
+      <p class="hero__lead">Заберём из дома, выстираем вручную шампунем без хлора и привезём сухим и пахнущим свежестью. За 3 дня, а срочно за сутки.</p>
+      <div class="hero__cta">
+        <a class="btn" href="#calc">Посчитать цену</a>
+        <a class="btn btn--ghost" href="#order">Вызвать курьера</a>
+      </div>
+      <ul class="hero__facts">
+        <li><b>от 15 с.</b> за м²</li>
+        <li><b>0 с.</b> вывоз от 200 с.</li>
+        <li><b>3 дня</b> под ключ</li>
+      </ul>
+    </div>
+
+    <figure class="wash" id="wash">
+      <div class="wash__frame">
+        <canvas id="washCanvas" aria-label="Грязный ковёр: проведите по нему курсором или пальцем, чтобы отмыть" role="img"></canvas>
+        <div class="wash__done" id="washDone" hidden>
+          <b>Чисто!</b>
+          <span>Так же будет и с вашим ковром</span>
+          <button class="btn btn--small" type="button" id="washAgain">Испачкать снова</button>
+        </div>
+      </div>
+      <figcaption class="wash__bar">
+        <span class="wash__hint">Потрите ковёр губкой ↗</span>
+        <span class="wash__meter" aria-live="polite">отмыто <b id="washPct">0</b>%</span>
+        <span class="wash__track"><span id="washFill"></span></span>
+      </figcaption>
+    </figure>
+  </section>
+
+  <!-- бегущая полоса атласа -->
+  <div class="band" aria-hidden="true">
+    <div class="band__run">
+      <span>ковры</span><span>паласы</span><span>курпача</span><span>сюзане</span><span>дорожки</span><span>пледы</span><span>шёлк ручной работы</span>
+      <span>ковры</span><span>паласы</span><span>курпача</span><span>сюзане</span><span>дорожки</span><span>пледы</span><span>шёлк ручной работы</span>
+    </div>
+  </div>
+
+  <!-- ПРОЦЕСС: дорожка разворачивается при прокрутке -->
+  <section class="how" id="how" aria-labelledby="how-title">
+    <div class="how__sticky">
+      <div class="how__head">
+        <p class="kicker">Как стираем</p>
+        <h2 id="how-title">Семь шагов<br>от пыли до свежести</h2>
+      </div>
+      <div class="runner" aria-hidden="true">
+        <div class="runner__rug" id="runnerRug"></div>
+        <div class="runner__roll" id="runnerRoll"></div>
+      </div>
+      <ol class="steps" id="steps">
+        <li><b>01</b><h3>Заберём</h3><p>Курьер приедет в удобные два часа, замерит ковёр при вас и выдаст квитанцию.</p></li>
+        <li><b>02</b><h3>Выбьем пыль</h3><p>Машина-выбивалка достаёт из ворса песок и пыль, которые не берёт пылесос.</p></li>
+        <li><b>03</b><h3>Замочим</h3><p>Проверяем краску на линьку и замачиваем в тёплой воде, а шёлк в холодной.</p></li>
+        <li><b>04</b><h3>Стираем руками</h3><p>Мягкой щёткой и шампунем без хлора по направлению ворса, пятна отдельно.</p></li>
+        <li><b>05</b><h3>Отожмём</h3><p>Центрифуга убирает 90% воды за пять минут, ковёр не тянется и не садится.</p></li>
+        <li><b>06</b><h3>Сушим сутки</h3><p>В тёплой камере с вентиляцией: ни сырости, ни запаха, ни плесени.</p></li>
+        <li><b>07</b><h3>Привезём</h3><p>Расчешем бахрому, упакуем в плёнку, привезём и расстелем на место.</p></li>
+      </ol>
+      <div class="how__progress" aria-hidden="true"><span id="howBar"></span></div>
+    </div>
+  </section>
+
+  <!-- ДО / ПОСЛЕ -->
+  <section class="compare" id="compare" aria-labelledby="compare-title">
+    <div class="section-head">
+      <p class="kicker">До / после</p>
+      <h2 id="compare-title">Потяните шторку</h2>
+      <p>Три ковра из наших заказов: обычный палас, шёлковое сюзане и детский ковёр после года с котом.</p>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Выберите ковёр">
+      <button role="tab" aria-selected="true" data-rug="palas">Палас</button>
+      <button role="tab" aria-selected="false" data-rug="silk">Шёлк</button>
+      <button role="tab" aria-selected="false" data-rug="kids">Детский</button>
+    </div>
+    <div class="ba" id="ba">
+      <img class="ba__img ba__after" id="baAfter" alt="Ковёр после стирки">
+      <div class="ba__before" id="baBeforeWrap"><img class="ba__img" id="baBefore" alt="Ковёр до стирки"></div>
+      <span class="ba__tag ba__tag--l">до</span><span class="ba__tag ba__tag--r">после</span>
+      <input class="ba__range" id="baRange" type="range" min="0" max="100" value="50" aria-label="Сдвинуть шторку до/после">
+      <span class="ba__handle" id="baHandle" aria-hidden="true"><i></i></span>
+    </div>
+  </section>
+
+  <!-- КАЛЬКУЛЯТОР -->
+  <section class="calc" id="calc" aria-labelledby="calc-title">
+    <div class="section-head">
+      <p class="kicker">Цены</p>
+      <h2 id="calc-title">Растяните ковёр<br>и узнайте цену</h2>
+      <p>Потяните за уголок или впишите размеры. Можно добавить несколько ковров, список сохранится.</p>
+    </div>
+
+    <div class="calc__grid">
+      <div class="stage" id="stage">
+        <div class="stage__rug" id="stageRug">
+          <span class="dim dim--w" id="dimW">2 м</span>
+          <span class="dim dim--h" id="dimH">3 м</span>
+          <button class="stage__corner" id="corner" type="button" aria-label="Изменить размер ковра: стрелки на клавиатуре"></button>
+        </div>
+        <span class="stage__grid-note">1 клетка = 50 см</span>
+      </div>
+
+      <div class="panel">
+        <div class="sizes">
+          <label>Ширина, м<input id="inW" type="number" min="0.5" max="6" step="0.1" value="2" inputmode="decimal"></label>
+          <span>×</span>
+          <label>Длина, м<input id="inH" type="number" min="0.5" max="8" step="0.1" value="3" inputmode="decimal"></label>
+          <output id="area" class="sizes__area">6 м²</output>
+        </div>
+
+        <fieldset class="chips" id="kinds">
+          <legend>Какой ворс</legend>
+          <!-- кнопки рисует script.js из KINDS -->
+        </fieldset>
+
+        <fieldset class="opts" id="opts">
+          <legend>Дополнительно</legend>
+          <!-- галочки рисует script.js из OPTIONS -->
+        </fieldset>
+
+        <div class="panel__price">
+          <span>Этот ковёр</span>
+          <b id="itemPrice">90 с.</b>
+        </div>
+        <button class="btn btn--wide" type="button" id="addRug">Добавить в заказ</button>
+      </div>
+    </div>
+
+    <div class="basket" id="basket" aria-live="polite">
+      <h3>Ваш заказ <span id="basketCount"></span></h3>
+      <ul id="basketList"></ul>
+      <p class="basket__empty" id="basketEmpty">Пока пусто. Растяните ковёр и нажмите «Добавить в заказ».</p>
+      <dl class="basket__sum" id="basketSum" hidden>
+        <div><dt>Стирка</dt><dd id="sumWash"></dd></div>
+        <div><dt>Вывоз и доставка</dt><dd id="sumShip"></dd></div>
+        <div class="basket__total"><dt>Итого</dt><dd id="sumTotal"></dd></div>
+      </dl>
+      <a class="btn" href="#order" id="basketGo" hidden>Оформить вывоз</a>
+    </div>
+  </section>
+
+  <!-- ЦИФРЫ И ГАРАНТИЯ -->
+  <section class="trust" aria-label="Цифры и гарантия">
+    <div class="trust__item"><b data-count="12400">0</b><span>ковров выстирали с 2019 года</span></div>
+    <div class="trust__item"><b data-count="72">0</b><span>часа от вывоза до доставки</span></div>
+    <div class="trust__item"><b data-count="0">0</b><span>хлора и агрессивной химии</span></div>
+    <div class="trust__item trust__item--seal">
+      <svg viewBox="0 0 120 120" aria-hidden="true"><defs><path id="sealPath" d="M60 60 m-44 0 a44 44 0 1 1 88 0 a44 44 0 1 1-88 0"/></defs><text><textPath href="#sealPath">гарантия чистоты · гарантия чистоты · </textPath></text><path d="M60 38l14 22-14 22-14-22z"/></svg>
+      <span>Пятно осталось? Перестираем бесплатно или вернём деньги</span>
+    </div>
+  </section>
+
+  <!-- ОТЗЫВЫ -->
+  <section class="reviews" id="reviews" aria-labelledby="reviews-title">
+    <div class="section-head">
+      <p class="kicker">Отзывы</p>
+      <h2 id="reviews-title">Говорят соседи</h2>
+    </div>
+    <div class="reviews__track" id="reviewsTrack" tabindex="0" aria-label="Отзывы, листайте вбок">
+      <article class="review"><p>«Ковру бабушки сорок лет, думала уже не спасти. Привезли и я его не узнала: красный снова красный.»</p><footer><b>Мавзуна</b><span>Сино · ковёр 2×3</span></footer></article>
+      <article class="review"><p>«Забрали в субботу, в понедельник уже лежал дома. Курьер сам скатал и сам расстелил, даже диван подвинул.»</p><footer><b>Фаррух</b><span>Фирдавси · 3 ковра</span></footer></article>
+      <article class="review"><p>«Пятно от плова на светлом паласе. Ушло полностью, запаха нет. Теперь зову их каждую весну.»</p><footer><b>Нигина</b><span>Шохмансур · палас</span></footer></article>
+      <article class="review"><p>«Шёлковое сюзане боялась отдавать кому-то. Объяснили, как будут мыть, вернули мягким, цвета не поплыли.»</p><footer><b>Дилором</b><span>Исмоили Сомони · шёлк</span></footer></article>
+      <article class="review"><p>«Посчитал цену на сайте, по факту вышло ровно столько же. Без сюрпризов, это редкость.»</p><footer><b>Рустам</b><span>Вахдат · курпача ×4</span></footer></article>
+    </div>
+  </section>
+
+  <!-- ВОПРОСЫ -->
+  <section class="faq" id="faq" aria-labelledby="faq-title">
+    <div class="section-head">
+      <p class="kicker">Вопросы</p>
+      <h2 id="faq-title">Коротко о главном</h2>
+    </div>
+    <div class="faq__list">
+      <details><summary>Сколько стоит вывоз?</summary><p>Бесплатно, если заказ от 200 с. Если меньше, 30 с. за поездку туда и обратно по Душанбе. В Вахдат и Гиссар договариваемся отдельно.</p></details>
+      <details><summary>Как вы меряете ковёр?</summary><p>Рулеткой при вас, по самой длинной и самой широкой стороне без бахромы. Размер пишем в квитанцию, цена потом не меняется.</p></details>
+      <details><summary>Не сядет и не полиняет?</summary><p>Перед стиркой проверяем краску на линьку. Шёлк и ручную работу стираем холодной водой и отдельным шампунем, отжимаем бережно.</p></details>
+      <details><summary>А если пятно не отойдёт?</summary><p>Перестираем бесплатно. Если и тогда не уйдёт, вернём деньги за этот ковёр. Старые пятна от хны и чернил предупреждаем заранее, они уходят не всегда.</p></details>
+      <details><summary>Можно постирать курпачу и одеяла?</summary><p>Да, курпачу, пледы и шерстяные одеяла стираем по цене синтетического ворса. Ватные одеяла не берём.</p></details>
+    </div>
+  </section>
+
+  <!-- ЗАЯВКА -->
+  <section class="order" id="order" aria-labelledby="order-title">
+    <div class="order__intro">
+      <p class="kicker">Заявка</p>
+      <h2 id="order-title">Вызвать<br>курьера</h2>
+      <p>Перезвоним за 15 минут в рабочее время и подтвердим время вывоза.</p>
+      <div class="order__summary" id="orderSummary">Ковры не выбраны, посчитаем на месте.</div>
+    </div>
+
+    <form class="form" id="form" novalidate>
+      <div class="field">
+        <label for="f-name">Имя</label>
+        <input id="f-name" name="name" autocomplete="name" required minlength="2">
+        <span class="field__err">Напишите, как к вам обращаться</span>
+      </div>
+      <div class="field">
+        <label for="f-phone">Телефон</label>
+        <input id="f-phone" name="phone" type="tel" autocomplete="tel" placeholder="+992 __ ___ __ __" required>
+        <span class="field__err">Нужен номер из 9 цифр после +992</span>
+      </div>
+      <div class="field">
+        <label for="f-district">Район</label>
+        <select id="f-district" name="district" required>
+          <option value="">Выберите</option>
+          <option>Сино</option><option>Фирдавси</option><option>Шохмансур</option><option>Исмоили Сомони</option><option>Вахдат</option><option>Гиссар</option>
+        </select>
+        <span class="field__err">Выберите район</span>
+      </div>
+      <div class="field">
+        <label for="f-address">Адрес</label>
+        <input id="f-address" name="address" autocomplete="street-address" placeholder="улица, дом, квартира" required minlength="5">
+        <span class="field__err">Укажите улицу и дом</span>
+      </div>
+      <div class="field">
+        <label for="f-date">Когда забрать</label>
+        <input id="f-date" name="date" type="date" required>
+        <span class="field__err">Выберите день, начиная с завтра</span>
+      </div>
+      <fieldset class="field slots" id="slots">
+        <legend>Время</legend>
+        <label><input type="radio" name="slot" value="9–11" checked><span>9–11</span></label>
+        <label><input type="radio" name="slot" value="11–13"><span>11–13</span></label>
+        <label><input type="radio" name="slot" value="14–16"><span>14–16</span></label>
+        <label><input type="radio" name="slot" value="17–19"><span>17–19</span></label>
+      </fieldset>
+      <div class="field field--wide">
+        <label for="f-note">Комментарий</label>
+        <textarea id="f-note" name="note" rows="2" placeholder="этаж, домофон, пятна, о которых нам стоит знать"></textarea>
+      </div>
+      <label class="agree"><input type="checkbox" id="f-agree" required> <span>Согласен на обработку имени, телефона и адреса для вывоза</span></label>
+      <button class="btn btn--wide" type="submit">Отправить заявку</button>
+    </form>
+  </section>
+
+  <!-- КОНТАКТЫ -->
+  <section class="contacts" id="contacts" aria-labelledby="contacts-title">
+    <div>
+      <p class="kicker">Контакты</p>
+      <h2 id="contacts-title">Цех «Тоза»</h2>
+      <ul class="contacts__list">
+        <li><span>Адрес</span><b>Душанбе, ул. Айни, 48, вход со двора</b></li>
+        <li><span>Телефон</span><a href="tel:+992900112233">+992 90 011 22 33</a></li>
+        <li><span>Telegram</span><a href="https://t.me/toza_dushanbe" target="_blank" rel="noopener">@toza_dushanbe</a></li>
+        <li><span>Часы</span><b>Каждый день 8:00–20:00</b></li>
+      </ul>
+    </div>
+    <a class="map" href="https://yandex.ru/maps/?text=%D0%94%D1%83%D1%88%D0%B0%D0%BD%D0%B1%D0%B5%2C%20%D1%83%D0%BB.%20%D0%90%D0%B9%D0%BD%D0%B8%2C%2048" target="_blank" rel="noopener">
+      <svg viewBox="0 0 400 260" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
+        <rect width="400" height="260" fill="var(--paper-2)"/>
+        <path d="M-10 200 C90 170 140 230 230 205 S350 160 410 180" fill="none" stroke="var(--water)" stroke-width="16" opacity=".55"/>
+        <g fill="none" stroke="var(--ink)" stroke-linecap="round">
+          <path d="M-10 120 L410 90" stroke-width="7"/><path d="M150 -10 L180 270" stroke-width="7"/>
+          <path d="M-10 40 L210 60 L410 30" stroke-width="3" opacity=".5"/><path d="M310 -10 L290 270" stroke-width="3" opacity=".5"/>
+          <path d="M60 -10 L80 270" stroke-width="2" opacity=".3"/><path d="M-10 240 L410 230" stroke-width="2" opacity=".3"/>
+        </g>
+        <rect x="200" y="20" width="80" height="50" rx="10" fill="var(--emerald)" opacity=".35"/>
+      </svg>
+      <span class="map__pin" aria-hidden="true"></span>
+      <span class="map__label">Открыть в Яндекс Картах ↗</span>
+    </a>
+  </section>
+</main>
+
+<footer class="foot">
+  <div class="band band--slim" aria-hidden="true"></div>
+  <p>© <span id="year"></span> «Тоза». Бренд, адрес и телефоны на этом сайте вымышленные.</p>
+</footer>
+
+<dialog class="receipt" id="receipt" aria-labelledby="receiptTitle">
+  <div class="receipt__roll" aria-hidden="true"></div>
+  <h3 id="receiptTitle">Заявка <span id="receiptNo"></span> принята</h3>
+  <div id="receiptBody"></div>
+  <p class="receipt__note">Это демо: заявка никуда не отправлена. На настоящем сайте она придёт вам в Telegram.</p>
+  <form method="dialog"><button class="btn btn--wide">Хорошо</button></form>
+</dialog>
+
+<script src="script.js"></script>
+</body>
+</html>
