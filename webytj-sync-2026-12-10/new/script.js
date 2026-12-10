@@ -11,7 +11,7 @@ const CONFIG = {
   currency: "с.",                       // сомони
   showPrices: true,                     // false = «по запросу» вместо цифр
   contacts: {                           // пустые строки не показываются
-    bot: "webytj_bot",                  // @username Telegram-бота без @: ссылка в подвале и куда уходит техзадание
+    bot: "webytjbot",                   // @username Telegram-бота без @: ссылка в подвале и куда уходит техзадание
     telegram: ["zloy_kitticat", "Fsosiyt"], // без @: запасной чат, только если bot пустой
     whatsapp: "992991112010",           // только цифры
     phone: "+992 9888991703",
