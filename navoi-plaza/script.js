@@ -31,7 +31,7 @@ $$(".proj").forEach(p => {
 
 /* ---------- манифест: слова по одному ---------- */
 const mText = $("#manifestText");
-const GOLD = /^(Navoi|Plaza|Instagram|Telegram|каждый|этап)/;
+const GOLD = /^(Navoi|Plaza|каждом|этапе)/;
 mText.innerHTML = mText.textContent.trim().split(/\s+/).map(w => `<span${GOLD.test(w) ? ' class="gold"' : ""}>${w}</span>`).join(" ");
 const words = $$("span", mText);
 
