@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Navoi Plaza — макет сайта (WebyTj)</title>
+<meta name="description" content="Дизайн-макет сайта ЖК Navoi Plaza. Демонстрационная версия студии WebyTj, не официальный сайт.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Cpath d='M20 2 L26 30 L20 24 L14 30Z' fill='%23E9961F'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;1,500&family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<div class="mock-note" role="note">Дизайн-макет студии WebyTj для согласования. Не официальный сайт. Цены и сроки условные.</div>
+
+<header class="hdr" id="top">
+  <a class="logo" href="#top" aria-label="Navoi Plaza, на главную">
+    <svg class="spire" viewBox="0 0 40 52" aria-hidden="true"><use href="#spire"/></svg>
+    <span>NAVOI PLAZA</span>
+  </a>
+  <nav class="nav" id="nav">
+    <a href="#about">О комплексе</a>
+    <a href="#choose">Выбор квартиры</a>
+    <a href="#plans">Планировки</a>
+    <a href="#buy">Покупка</a>
+    <a href="#progress">Ход строительства</a>
+    <a href="#contacts">Офис продаж</a>
+  </nav>
+  <a class="hdr__tel" href="tel:+992946377777">+992 94 637 77 77</a>
+  <button class="burger" id="burger" aria-label="Меню" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
+</header>
+
+<main>
+<!-- HERO -->
+<section class="hero">
+  <canvas id="sky" aria-hidden="true"></canvas>
+  <div class="hero__inner">
+    <div class="hero__text">
+      <p class="eyebrow">Жилой комплекс премиум и бизнес-класса · Душанбе</p>
+      <h1>Жизнь выше.<br><em>Инвестиции умнее.</em></h1>
+      <p class="hero__lead">Два 16-этажных блока на улице Нисор Мухаммад (Чехова). Высокие потолки, закрытый двор, подземный паркинг и мраморное лобби.</p>
+      <div class="hero__cta">
+        <a class="btn btn--gold" href="#choose">Выбрать квартиру</a>
+        <a class="btn btn--line" href="#contacts">Записаться в офис продаж</a>
+      </div>
+      <dl class="facts">
+        <div><dt data-count="16">16</dt><dd>этажей</dd></div>
+        <div><dt>A · B</dt><dd>два блока</dd></div>
+        <div><dt><span data-count="67">67</span>–<span data-count="112">112</span></dt><dd>м² площади</dd></div>
+      </dl>
+    </div>
+    <div class="hero__tower">
+      <svg id="tower" viewBox="0 0 420 560" role="img" aria-label="Схема блоков A и B. Наведите на этаж"></svg>
+      <p class="tower__hint" id="towerHint">Наведите на этаж</p>
+    </div>
+  </div>
+  <a class="scroll" href="#about" aria-label="Листать вниз"><span></span></a>
+</section>
+
+<!-- ABOUT -->
+<section class="about" id="about">
+  <div class="wrap about__grid">
+    <div>
+      <p class="kicker"><span class="kline"></span>О комплексе</p>
+      <h2>Архитектура настоящего,<br><em>ценность будущего</em></h2>
+    </div>
+    <div class="about__text">
+      <p>Navoi Plaza — комплекс строительной компании Navoi Group в районе Шохмансур. Светлый каменный фасад с вертикальными пилонами, панорамное остекление и арочные завершения башен делают его заметным силуэтом центра города.</p>
+      <p>Внутри — лобби с мрамором и люстрами, лифты на каждый подъезд, тихий двор без машин. До Проспекта Рудаки и центральных парков несколько минут.</p>
+    </div>
+  </div>
+  <div class="wrap feats">
+    <article class="feat"><svg viewBox="0 0 48 48"><path d="M8 40V14l16-8 16 8v26M18 40V26h12v14"/></svg><h3>Высокие потолки</h3><p>3,2 м в квартирах и двухсветное лобби.</p></article>
+    <article class="feat"><svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="16"/><path d="M24 14v10l7 5"/></svg><h3>Охрана 24/7</h3><p>Видеонаблюдение, консьерж, доступ по картам.</p></article>
+    <article class="feat"><svg viewBox="0 0 48 48"><path d="M6 36h36M10 36V22h28v14M16 22v-6h16v6"/><circle cx="16" cy="36" r="3"/><circle cx="32" cy="36" r="3"/></svg><h3>Паркинг</h3><p>Подземный, с лифтом прямо до этажа.</p></article>
+    <article class="feat"><svg viewBox="0 0 48 48"><path d="M24 40V22M24 22c-8 0-12-6-12-12 6 0 12 4 12 12zM24 26c6 0 10-4 10-10-5 0-10 3-10 10z"/></svg><h3>Закрытый двор</h3><p>Детская площадка, зелень, зона отдыха.</p></article>
+  </div>
+</section>
+
+<!-- CHOOSE -->
+<section class="choose" id="choose">
+  <div class="wrap">
+    <p class="kicker"><span class="kline"></span>Выбор квартиры</p>
+    <div class="choose__head">
+      <h2>Шахматка <em>в реальном времени</em></h2>
+      <div class="seg" role="tablist" aria-label="Блок">
+        <button role="tab" aria-selected="true" data-block="A">Блок A</button>
+        <button role="tab" aria-selected="false" data-block="B">Блок B</button>
+      </div>
+    </div>
+    <div class="choose__grid">
+      <div class="board">
+        <div class="board__filters">
+          <label>Комнат
+            <select id="fRooms"><option value="0">Любое</option><option value="2">2</option><option value="3">3</option></select>
+          </label>
+          <label class="chk"><input type="checkbox" id="fFree" checked> Только свободные</label>
+          <span class="legend"><i class="st st--free"></i>свободна <i class="st st--hold"></i>бронь <i class="st st--sold"></i>продана</span>
+        </div>
+        <div class="board__floors" id="board" aria-label="Квартиры по этажам"></div>
+      </div>
+      <aside class="card" id="flat" aria-live="polite">
+        <p class="card__empty">Выберите квартиру на шахматке, чтобы увидеть планировку и площадь.</p>
+      </aside>
+    </div>
+  </div>
+</section>
+
+<!-- PLANS -->
+<section class="plans" id="plans">
+  <div class="wrap">
+    <p class="kicker"><span class="kline"></span>Планировки</p>
+    <h2>Квартиры для жизни <em>и для инвестиций</em></h2>
+    <div class="plans__row" id="plansRow"></div>
+  </div>
+</section>
+
+<!-- BUY -->
+<section class="buy" id="buy">
+  <div class="wrap buy__grid">
+    <div>
+      <p class="kicker"><span class="kline"></span>Покупка</p>
+      <h2>Рассрочка <em>от застройщика</em></h2>
+      <p class="muted">Посчитайте ежемесячный платёж. Точные условия и цену за м² менеджер назовёт по телефону: цена договорная и зависит от этажа и вида.</p>
+      <ul class="ticks">
+        <li>Без банка и справок о доходах</li>
+        <li>Фиксированная цена с момента договора</li>
+        <li>Ключи и оформление права собственности</li>
+      </ul>
+    </div>
+    <form class="calc" id="calc" onsubmit="return false">
+      <label>Стоимость квартиры <output id="oPrice"></output>
+        <input type="range" id="cPrice" min="400000" max="2000000" step="10000" value="900000"></label>
+      <label>Первый взнос <output id="oFirst"></output>
+        <input type="range" id="cFirst" min="20" max="70" step="5" value="30"></label>
+      <label>Срок <output id="oTerm"></output>
+        <input type="range" id="cTerm" min="6" max="36" step="6" value="24"></label>
+      <div class="calc__res">
+        <span>Ежемесячно</span>
+        <strong id="oMonth"></strong>
+        <small>Пример расчёта без процентов. Условия уточняйте в офисе продаж.</small>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- EVENT -->
+<section class="event">
+  <div class="wrap event__grid">
+    <div>
+      <p class="kicker kicker--light"><span class="kline"></span>Navoi Plaza 1 и 2</p>
+      <h2>20 января 2027 — <em>грандиозное открытие</em></h2>
+      <p>Финал розыгрышей среди покупателей: квартира, автомобиль, парковочное место, техника и дизайн-проект.</p>
+    </div>
+    <div class="count" id="count" aria-label="До открытия осталось">
+      <div><b data-u="d">0</b><span>дней</span></div>
+      <div><b data-u="h">0</b><span>часов</span></div>
+      <div><b data-u="m">0</b><span>минут</span></div>
+      <div><b data-u="s">0</b><span>секунд</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- PROGRESS -->
+<section class="progress" id="progress">
+  <div class="wrap">
+    <p class="kicker"><span class="kline"></span>Ход строительства</p>
+    <h2>Строим открыто, <em>показываем каждый этап</em></h2>
+    <ol class="steps" id="steps">
+      <li class="done"><b>Котлован и фундамент</b><span>2024</span></li>
+      <li class="done"><b>Монолитный каркас блока A</b><span>2025</span></li>
+      <li class="done"><b>Каркас блока B, фасад A</b><span>2026</span></li>
+      <li class="now"><b>Инженерные сети и отделка МОП</b><span>Сейчас</span></li>
+      <li><b>Благоустройство двора, сдача</b><span>2027</span></li>
+    </ol>
+    <div class="bar"><span id="barFill"></span><em id="barPct">72%</em></div>
+  </div>
+</section>
+
+<!-- CONTACTS -->
+<section class="contacts" id="contacts">
+  <div class="wrap contacts__grid">
+    <div>
+      <p class="kicker"><span class="kline"></span>Офис продаж</p>
+      <h2>Посмотрите макет комплекса <em>вживую</em></h2>
+      <ul class="cinfo">
+        <li><span>Адрес</span>Душанбе, ул. Нисор Мухаммад 37 (Чехова)</li>
+        <li><span>Телефон</span><a href="tel:+992946377777">+992 94 637 77 77</a></li>
+        <li><span>Telegram</span><a href="https://t.me/SohtmoniNavoiPlaza" target="_blank" rel="noopener">@SohtmoniNavoiPlaza</a></li>
+        <li><span>Часы</span>Пн–Сб 09:00–19:00</li>
+      </ul>
+    </div>
+    <form class="lead" id="lead" novalidate>
+      <h3>Записаться на просмотр</h3>
+      <label>Имя<input name="name" autocomplete="name" required></label>
+      <label>Телефон<input name="phone" type="tel" inputmode="tel" placeholder="+992" autocomplete="tel" required></label>
+      <label>Интересует<select name="flat" id="leadFlat"><option>Любая квартира</option><option>2-комнатная</option><option>3-комнатная</option><option>Паркинг</option></select></label>
+      <button class="btn btn--gold" type="submit">Отправить заявку</button>
+      <p class="lead__ok" id="leadOk" hidden>Спасибо! Менеджер перезвонит в течение 15 минут. <small>(В макете заявка никуда не отправляется.)</small></p>
+    </form>
+  </div>
+</section>
+</main>
+
+<footer class="ftr">
+  <div class="wrap ftr__row">
+    <a class="logo logo--light" href="#top"><svg class="spire" viewBox="0 0 40 52" aria-hidden="true"><use href="#spire"/></svg><span>NAVOI PLAZA</span></a>
+    <p>Navoi Group · Строительная компания «Навои Плаза Сохтмон»</p>
+    <p class="ftr__dev">Макет: <a href="https://webytj.pages.dev" target="_blank" rel="noopener">WebyTj</a></p>
+  </div>
+</footer>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC94A"/><stop offset=".55" stop-color="#EE9A22"/><stop offset="1" stop-color="#C9661A"/>
+    </linearGradient>
+    <symbol id="spire" viewBox="0 0 40 52">
+      <path d="M20 0 L23.5 38 L20 33 L16.5 38Z" fill="url(#gold)"/>
+      <path d="M17.2 10 L14.5 44 L6 52 Z" fill="url(#gold)" opacity=".92"/>
+      <path d="M22.8 10 L25.5 44 L34 52 Z" fill="url(#gold)" opacity=".92"/>
+    </symbol>
+  </defs>
+</svg>
+
+<script src="script.js"></script>
+</body>
+</html>
