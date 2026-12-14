@@ -32,7 +32,7 @@ $$(".proj").forEach(p => {
 
 /* ---------- манифест: слова по одному ---------- */
 const mText = $("#manifestText");
-const GOLD = /^(Navoi|Group|бетон|арматуру|ключей)/;
+const GOLD = /^(Navoi|Plaza|Group|каждый|этап)/;
 mText.innerHTML = mText.textContent.trim().split(/\s+/).map(w => `<span${GOLD.test(w) ? ' class="gold"' : ""}>${w}</span>`).join(" ");
 const words = $$("span", mText);
 
@@ -57,7 +57,7 @@ function frame() {
   words.forEach((w, i) => w.classList.toggle("lit", i < lit));
 
   r = story.getBoundingClientRect();
-  story.style.setProperty("--p", clamp((vh * .6 - r.top) / r.height).toFixed(3));
+  story.style.setProperty("--p", clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3));
 
   if (dist) {
     r = projects.getBoundingClientRect();
@@ -72,21 +72,9 @@ addEventListener("scroll", onScroll, { passive: true });
 addEventListener("resize", () => { sizeProjects(); onScroll(); });
 desktop.addEventListener("change", () => { sizeProjects(); onScroll(); });
 
-/* ---------- «Как мы строим»: раскрывающиеся шаги ---------- */
-$$(".cycle__list li").forEach((li, i) => {
-  const b = li.querySelector("button");
-  const set = open => { li.classList.toggle("open", open); b.setAttribute("aria-expanded", open); };
-  if (i === 0) set(true);
-  b.addEventListener("click", () => {
-    const open = !li.classList.contains("open");
-    $$(".cycle__list li.open").forEach(o => { o.classList.remove("open"); o.querySelector("button").setAttribute("aria-expanded", false); });
-    set(open);
-  });
-});
-
 /* ---------- появление блоков ---------- */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
-$$("section h2, .about__intro, .story li, .values > div, .cycle__list li, .office__left > p, .bigtel, .call, .ftr__grid > div").forEach(el => { el.classList.add("rv"); io.observe(el); });
+$$("section h2, .about__head p, .story li, .spec__row, .diff__list li, .why__list li, .office__left > p, .bigtel, .call, .ftr__grid > div").forEach(el => { el.classList.add("rv"); io.observe(el); });
 
 /* ---------- заявка на звонок ---------- */
 $("#call").addEventListener("submit", e => {

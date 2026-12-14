@@ -47,8 +47,8 @@ h2{font-size:clamp(40px,5.4vw,84px);letter-spacing:-.01em}
   grid-template-columns:1fr auto;grid-template-rows:1fr auto;padding:0 var(--pad);position:relative;overflow:hidden}
 .intro__copy{align-self:center;padding:80px 0 40px}
 .intro__over{font-size:13px;letter-spacing:.24em;text-transform:uppercase;color:var(--gold-hi);margin-bottom:36px}
-.intro h1{font-size:clamp(60px,10.5vw,176px);line-height:.98;letter-spacing:-.02em}
-.intro__tj{margin-top:34px;font-size:18px;color:rgba(255,255,255,.55);font-style:italic}
+.intro h1{font-size:clamp(52px,8.2vw,140px);line-height:1;letter-spacing:-.02em}
+.intro__sub{margin-top:34px;font-size:18px;color:rgba(255,255,255,.6);max-width:480px}
 .pylons{display:flex;align-items:flex-end;gap:clamp(8px,1.4vw,22px);height:72vh;align-self:end;padding-left:4vw}
 .pylons i{display:block;width:clamp(6px,.8vw,12px);height:var(--h);background:var(--gold-grad);transform-origin:bottom;
   transform:scaleY(0);animation:rise 1.6s var(--ease) var(--d) forwards}
@@ -64,43 +64,34 @@ h2{font-size:clamp(40px,5.4vw,84px);letter-spacing:-.01em}
 .manifest__text span.lit{color:var(--ink)}
 .manifest__text span.gold.lit{color:var(--gold-lo)}
 
-/* ---------- 3. about ---------- */
-.about{background:var(--night);color:#fff;padding:140px var(--pad) 120px}
-.about__head{display:grid;grid-template-columns:5fr 7fr;gap:60px;align-items:start}
-.about__intro p{font-size:19px;line-height:1.65;color:rgba(255,255,255,.75);max-width:620px}
-.about__intro p+p{margin-top:18px}
-.story{list-style:none;margin:110px 0 0;position:relative;--p:0}
-.story::before,.story::after{content:"";position:absolute;left:calc(25% - 1px);top:8px;bottom:8px;width:1px;background:rgba(255,255,255,.14)}
-.story::after{background:var(--gold);transform-origin:top;transform:scaleY(var(--p))}
-.story li{display:grid;grid-template-columns:25% 1fr;padding:0 0 64px}
-.story__when{font:400 clamp(26px,2.6vw,40px)/1 var(--display);color:var(--gold-hi);padding-right:40px;text-align:right}
-.story li>div{padding-left:48px;position:relative;max-width:640px}
-.story li>div::before{content:"";position:absolute;left:-5px;top:12px;width:9px;height:9px;background:var(--night);border:1px solid var(--gold);transform:rotate(45deg)}
-.story h3{font-size:28px;margin-bottom:10px}
-.story p{color:rgba(255,255,255,.65)}
-.story b{color:#fff;font-weight:600}
+/* ---------- 3. about: горизонтальная история ---------- */
+.about{background:var(--night);color:#fff;padding:120px var(--pad)}
+.about__head{display:grid;grid-template-columns:5fr 7fr;gap:60px;align-items:end}
+.about__head p{font-size:18px;line-height:1.65;color:rgba(255,255,255,.72);max-width:640px}
+.story{list-style:none;margin-top:90px;display:grid;grid-template-columns:repeat(4,1fr);position:relative;--p:0}
+.story::before,.story::after{content:"";position:absolute;left:0;right:0;top:0;height:1px;background:rgba(255,255,255,.16)}
+.story::after{background:var(--gold);transform-origin:left;transform:scaleX(var(--p))}
+.story li{padding:36px 32px 0 0;position:relative}
+.story li::before{content:"";position:absolute;left:0;top:-5px;width:9px;height:9px;background:var(--night);border:1px solid var(--gold);transform:rotate(45deg)}
+.story__when{display:block;font:400 clamp(26px,2.4vw,38px)/1 var(--display);color:var(--gold-hi);margin-bottom:18px}
+.story h3{font-size:22px;margin-bottom:8px}
+.story p{color:rgba(255,255,255,.6);font-size:15px}
 .story__next .story__when{color:rgba(255,255,255,.35)}
-.values{display:grid;grid-template-columns:repeat(3,1fr);margin-top:60px;border-top:1px solid rgba(255,255,255,.14)}
-.values>div{padding:40px 40px 0 0}
-.values>div+div{padding-left:40px;border-left:1px solid rgba(255,255,255,.14)}
-.values span{font:400 14px var(--sans);letter-spacing:.2em;color:var(--gold-hi)}
-.values h3{font-size:30px;margin:18px 0 12px}
-.values p{color:rgba(255,255,255,.62)}
 
-/* ---------- 4. cycle ---------- */
-.cycle{background:var(--stone);padding:140px var(--pad);display:grid;grid-template-columns:4fr 8fr;gap:60px;align-items:start}
-.cycle__side{position:sticky;top:120px}
-.cycle__side p{margin-top:20px;color:var(--muted);max-width:300px}
-.cycle__list{list-style:none;border-top:1px solid rgba(27,29,33,.2);counter-reset:c}
-.cycle__list li{border-bottom:1px solid rgba(27,29,33,.2);counter-increment:c;display:grid;grid-template-rows:auto 0fr;transition:grid-template-rows .5s var(--ease)}
-.cycle__list li.open{grid-template-rows:auto 1fr}
-.cycle__list button{display:flex;align-items:baseline;gap:24px;width:100%;background:none;border:0;padding:28px 0;cursor:pointer;text-align:left;color:var(--ink)}
-.cycle__list button::before{content:"0" counter(c);font:500 13px var(--sans);color:var(--gold-lo);width:32px;flex:none}
-.cycle__list em{font:400 clamp(30px,3.4vw,52px)/1 var(--display);font-style:normal;transition:transform .45s var(--ease)}
-.cycle__list button:hover em,.cycle__list li.open em{transform:translateX(14px)}
-.cycle__list span{margin-left:auto;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.cycle__list p{overflow:hidden;padding-left:56px;max-width:640px;color:#45423d;font-size:17px}
-.cycle__list li.open p{padding-bottom:30px}
+/* ---------- 4. технология: паспорт ---------- */
+.tech{background:var(--stone);padding:130px var(--pad);display:grid;grid-template-columns:5fr 7fr;gap:60px;align-items:start}
+.spec{border-top:1px solid rgba(27,29,33,.25)}
+.spec__row{display:grid;grid-template-columns:180px 1fr;gap:30px;align-items:baseline;padding:30px 0;border-bottom:1px solid rgba(27,29,33,.25)}
+.spec dt{font-size:13px;font-weight:600;letter-spacing:.2em;text-transform:uppercase;color:var(--gold-lo)}
+.spec dd{font:400 clamp(24px,2.4vw,36px)/1.2 var(--display)}
+
+/* ---------- 5. отличия ---------- */
+.diff{padding:130px var(--pad)}
+.diff__list{list-style:none;display:grid;grid-template-columns:repeat(3,1fr);margin-top:70px}
+.diff__list li{padding:0 40px 0 0}
+.diff__list li+li{padding-left:40px;border-left:1px solid rgba(27,29,33,.18)}
+.diff__list span{display:block;font:400 64px/1 var(--display);background:var(--gold-grad);-webkit-background-clip:text;background-clip:text;color:transparent;margin-bottom:28px}
+.diff__list p{font-size:20px;line-height:1.45;max-width:300px}
 
 /* ---------- 5. projects ---------- */
 .projects{background:var(--night);color:#fff;position:relative}
@@ -123,8 +114,15 @@ h2{font-size:clamp(40px,5.4vw,84px);letter-spacing:-.01em}
 .proj dt{color:rgba(255,255,255,.45)}
 .proj dd a{color:var(--gold-hi);text-decoration:none}
 
+/* ---------- 7. почему это важно ---------- */
+.why{background:var(--night);color:#fff;padding:130px var(--pad);display:grid;grid-template-columns:5fr 7fr;gap:60px}
+.why__over{font-size:13px;letter-spacing:.22em;text-transform:uppercase;color:var(--gold-hi);margin-bottom:24px}
+.why__list{list-style:none;counter-reset:w;border-top:1px solid rgba(255,255,255,.14)}
+.why__list li{counter-increment:w;display:flex;gap:28px;align-items:baseline;padding:26px 0;border-bottom:1px solid rgba(255,255,255,.14);font:400 clamp(22px,2.2vw,32px)/1.25 var(--display)}
+.why__list li::before{content:"0" counter(w);font:500 13px var(--sans);color:var(--gold-hi);flex:none;width:28px}
+
 /* ---------- 6. office ---------- */
-.office{padding:140px var(--pad);display:grid;grid-template-columns:7fr 5fr;gap:80px;align-items:end}
+.office{background:var(--stone);padding:140px var(--pad);display:grid;grid-template-columns:7fr 5fr;gap:80px;align-items:end}
 .office__left p{margin:28px 0 44px;max-width:520px;color:#45423d;font-size:18px}
 .bigtel{font:400 clamp(34px,4.4vw,68px)/1 var(--display);text-decoration:none;color:var(--gold-lo);background:linear-gradient(currentColor,currentColor) 0 100%/0 1px no-repeat;padding-bottom:8px;transition:background-size .5s var(--ease)}
 .bigtel:hover{background-size:100% 1px}
@@ -179,16 +177,11 @@ h2{font-size:clamp(40px,5.4vw,84px);letter-spacing:-.01em}
   .intro{grid-template-columns:1fr}
   .pylons{height:32vh;padding:0;justify-content:center;grid-row:2}
   .intro__base{grid-row:3}
-  .about__head,.cycle,.office{grid-template-columns:1fr}
-  .cycle__side{position:static}
-  .story::before,.story::after{left:6px}
-  .story li{grid-template-columns:1fr;padding-left:36px}
-  .story li>div{padding-left:0}
-  .story li>div::before{left:-35px;top:-26px}
-  .story__when{text-align:left;padding:0 0 10px}
-  .values{grid-template-columns:1fr}
-  .values>div+div{padding-left:0;border-left:0;border-top:1px solid rgba(255,255,255,.14)}
-  .values>div{padding:30px 0}
+  .about__head,.tech,.why,.office{grid-template-columns:1fr}
+  .story{grid-template-columns:1fr 1fr;row-gap:40px}
+  .diff__list{grid-template-columns:1fr}
+  .diff__list li,.diff__list li+li{padding:30px 0;border-left:0;border-top:1px solid rgba(27,29,33,.18)}
+  .diff__list span{font-size:48px;margin-bottom:14px}
   /* на телефоне проекты идут столбиком, без горизонтальной прокрутки */
   .projects{height:auto!important}
   .projects__pin{position:static;height:auto;padding:90px 0}
@@ -203,9 +196,9 @@ h2{font-size:clamp(40px,5.4vw,84px);letter-spacing:-.01em}
   .hdr__tel{display:none}
   .burger{margin-left:auto}
   .ftr__grid{grid-template-columns:1fr}
-  .cycle__list span{display:none}
-  .cycle__list p{padding-left:56px}
-  .about,.cycle,.office{padding-top:90px;padding-bottom:90px}
+  .story{grid-template-columns:1fr}
+  .spec__row{grid-template-columns:1fr;gap:8px}
+  .about,.tech,.diff,.why,.office{padding-top:90px;padding-bottom:90px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
