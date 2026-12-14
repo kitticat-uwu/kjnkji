@@ -125,8 +125,9 @@ h2{font-size:clamp(38px,5vw,76px);letter-spacing:-.01em}
 .location{padding:130px var(--pad) 60px}
 .location__head{display:flex;justify-content:space-between;align-items:baseline;gap:30px;flex-wrap:wrap}
 .location__head p{color:var(--muted);font-size:17px}
-.location__map{display:block;width:100%;height:auto;margin-top:50px;border-radius:6px;border:1px solid var(--line)}
-@media (max-width:760px){.location__map{width:auto;height:340px;max-width:none;object-fit:cover;object-position:50% 50%;margin-left:calc(-1 * var(--pad));width:calc(100% + 2 * var(--pad));border-radius:0;border-left:0;border-right:0}}
+.location__map{margin-top:50px;height:min(70vh,620px);border-radius:6px;overflow:hidden;border:1px solid var(--line);background:var(--sand)}
+.location__map iframe{display:block;width:100%;height:100%;border:0}
+@media (max-width:760px){.location__map{height:440px;margin-left:calc(-1 * var(--pad));margin-right:calc(-1 * var(--pad));border-radius:0;border-left:0;border-right:0}}
 
 /* ---------- 8. офис ---------- */
 .office{padding:140px var(--pad);display:grid;grid-template-columns:7fr 5fr;gap:80px;align-items:end}
@@ -149,7 +150,7 @@ h2{font-size:clamp(38px,5vw,76px);letter-spacing:-.01em}
 .ftr__top{display:grid;grid-template-columns:auto 1fr auto;gap:50px;align-items:center;padding-bottom:56px;border-bottom:1px solid var(--line)}
 .ftr__claim{color:var(--muted);font-size:14px}
 .ftr__tel{font:400 clamp(26px,2.8vw,42px) var(--display);color:var(--accent-deep);text-decoration:none}
-.ftr__grid{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.2fr;gap:40px;padding:56px 0}
+.ftr__grid{display:grid;grid-template-columns:1fr 1fr 1.4fr 1.2fr;gap:40px;padding:56px 0;border-bottom:1px solid var(--line)}
 .ftr h4{font:600 12px var(--sans);letter-spacing:.2em;text-transform:uppercase;color:var(--accent-deep);margin-bottom:20px}
 .ftr__grid a{display:block;text-decoration:none;padding:4px 0;transition:color .25s}
 .ftr__grid p a{display:inline}
@@ -157,8 +158,6 @@ h2{font-size:clamp(38px,5vw,76px);letter-spacing:-.01em}
 .ftr__grid p{margin-bottom:14px}
 .ftr__grid b{display:block;color:var(--ink);font-weight:600}
 .ftr__muted{color:var(--muted)}
-.ftr__map{height:340px;border:1px solid var(--line);background:var(--card);border-radius:4px;overflow:hidden}
-.ftr__map iframe{width:100%;height:100%;border:0;filter:grayscale(.55) sepia(.12)}
 .ftr__legal{display:flex;flex-wrap:wrap;gap:12px 40px;padding-top:28px;font-size:13px;color:var(--muted)}
 .ftr__legal span:last-child{margin-left:auto}
 
