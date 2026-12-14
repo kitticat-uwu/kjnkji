@@ -2,10 +2,9 @@
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
 const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
-const desktop = matchMedia("(min-width: 961px)");
 const clamp = v => Math.min(1, Math.max(0, v));
 
-/* ---------- линейные фасады проектов (золотом по графиту) ---------- */
+/* ---------- линейные фасады проектов (оранжевыми линиями) ---------- */
 // блок: контур + этажи + вертикали окон. x, ширина, верх, низ, этажей, колонок окон
 function block(x, w, top, floors, cols, bottom = 290) {
   const h = (bottom - top) / floors;
@@ -36,17 +35,8 @@ const GOLD = /^(Navoi|Plaza|Instagram|Telegram|каждый|этап)/;
 mText.innerHTML = mText.textContent.trim().split(/\s+/).map(w => `<span${GOLD.test(w) ? ' class="gold"' : ""}>${w}</span>`).join(" ");
 const words = $$("span", mText);
 
-/* ---------- горизонтальная лента проектов ---------- */
-const projects = $("#projects"), pin = $(".projects__pin"), track = $("#track"), panels = $$(".proj");
-let dist = 0;
-function sizeProjects() {
-  if (!desktop.matches) { projects.style.height = ""; dist = 0; return; }
-  dist = Math.max(0, track.scrollWidth - innerWidth);
-  projects.style.height = pin.offsetHeight + dist + "px";
-}
-
 /* ---------- всё, что зависит от прокрутки, в одном кадре ---------- */
-const story = $("#story"), count = $("#projCount"), hdr = $(".hdr");
+const story = $("#story");
 let ticking = false;
 function frame() {
   ticking = false;
@@ -59,22 +49,15 @@ function frame() {
   r = story.getBoundingClientRect();
   story.style.setProperty("--p", clamp((vh * .85 - r.top) / (vh * .5)).toFixed(3));
 
-  if (dist) {
-    r = projects.getBoundingClientRect();
-    const pr = clamp((hdr.offsetHeight - r.top) / dist);
-    track.style.transform = `translate3d(${-pr * dist}px,0,0)`;
-    count.textContent = `0${Math.round(pr * (panels.length - 1)) + 1} / 0${panels.length}`;
-  }
-  panels.forEach(p => { if (p.getBoundingClientRect().left < innerWidth * .85 && p.getBoundingClientRect().top < vh * .9) p.classList.add("seen"); });
+  $$(".proj:not(.seen)").forEach(p => { if (p.getBoundingClientRect().top < vh * .9) p.classList.add("seen"); });
 }
 const onScroll = () => { if (!ticking) { ticking = true; requestAnimationFrame(frame); } };
 addEventListener("scroll", onScroll, { passive: true });
-addEventListener("resize", () => { sizeProjects(); onScroll(); });
-desktop.addEventListener("change", () => { sizeProjects(); onScroll(); });
+addEventListener("resize", onScroll);
 
 /* ---------- появление блоков ---------- */
 const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); } }), { threshold: .15 });
-$$("section h2, .about__head p, .story li, .spec__row, .diff__list li, .why__list li, .office__left > p, .bigtel, .call, .ftr__grid > div").forEach(el => { el.classList.add("rv"); io.observe(el); });
+$$("section h2, .about__head p, .story li, .spec__row, .diff__list li, .gallery .proj, .why__list li, .office__left > p, .bigtel, .call, .ftr__grid > div").forEach(el => { el.classList.add("rv"); io.observe(el); });
 
 /* ---------- заявка на звонок ---------- */
 $("#call").addEventListener("submit", e => {
@@ -94,6 +77,4 @@ $("#burger").addEventListener("click", e => {
 });
 $("#nav").addEventListener("click", e => { if (e.target.tagName === "A") { $("#nav").classList.remove("open"); $("#burger").setAttribute("aria-expanded", false); } });
 
-sizeProjects();
-document.fonts?.ready.then(() => { sizeProjects(); onScroll(); });
 frame();

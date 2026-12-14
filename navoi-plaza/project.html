@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Проект — Navoi Plaza</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 52'%3E%3Cpath d='M20 0 23.5 38 20 33 16.5 38Z M17.2 10 14.5 44 6 52Z M22.8 10 25.5 44 34 52Z' fill='%23E9961F'/%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Prata&family=Inter+Tight:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="hdr">
+  <a class="logo" href="index.html" aria-label="Navoi Plaza, на главную">
+    <svg class="spire" viewBox="0 0 40 52" aria-hidden="true"><use href="#spire"/></svg>
+    <span>NAVOI PLAZA</span>
+  </a>
+  <nav class="nav" id="nav">
+    <a href="index.html#about">О компании</a>
+    <a href="index.html#tech">Технология</a>
+    <a href="index.html#projects">Проекты</a>
+    <a href="index.html#office">Офис продаж</a>
+    <a href="index.html#footer">Контакты</a>
+  </nav>
+  <a class="hdr__tel" href="tel:+992946377777">+992 94 637 77 77</a>
+  <button class="burger" id="burger" aria-label="Меню" aria-expanded="false" aria-controls="nav"><span></span><span></span></button>
+</header>
+
+<main class="stub">
+  <div>
+    <svg class="spire" viewBox="0 0 40 52" aria-hidden="true"><use href="#spire"/></svg>
+    <p class="stub__name" id="name">Проект</p>
+    <h1>Недоступно в демо</h1>
+    <p>Страница проекта появится в рабочей версии сайта. Подробности о квартирах сообщают в офисе продаж: <a href="tel:+992946377777">+992 94 637 77 77</a>.</p>
+    <a class="btn" href="index.html#projects">← Ко всем проектам</a>
+  </div>
+</main>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFC56A"/><stop offset=".55" stop-color="#EE9A22"/><stop offset="1" stop-color="#D9781A"/>
+    </linearGradient>
+    <symbol id="spire" viewBox="0 0 40 52">
+      <path d="M20 0 L23.5 38 L20 33 L16.5 38Z" fill="url(#gold)"/>
+      <path d="M17.2 10 L14.5 44 L6 52 Z" fill="url(#gold)" opacity=".92"/>
+      <path d="M22.8 10 L25.5 44 L34 52 Z" fill="url(#gold)" opacity=".92"/>
+    </symbol>
+  </defs>
+</svg>
+<script>
+  const NAMES = { plaza: "Navoi Plaza", plaza2: "Navoi Plaza 2", rudaki: "Navoi Rudaki", regar: "Navoi Regar", tursunzoda: "Navoi Tursunzoda" };
+  const n = NAMES[new URLSearchParams(location.search).get("p")];
+  if (n) { document.getElementById("name").textContent = n; document.title = n + " — Navoi Plaza"; }
+  document.getElementById("burger").addEventListener("click", e => {
+    const open = document.getElementById("nav").classList.toggle("open");
+    e.currentTarget.setAttribute("aria-expanded", open);
+  });
+</script>
+</body>
+</html>
