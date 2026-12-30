@@ -35,14 +35,13 @@ $('.menu').addEventListener('click', e => { if (e.target.closest('a')) menu(fals
 document.addEventListener('click', e => { if (!head.contains(e.target)) menu(false); });
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && head.classList.contains('open')) { menu(false); burger.focus(); } });
 
-/* Прогресс страницы и шагов; активный пункт меню */
-const bar = $('.bar i'), up = $('.up'), steps = $('.steps');
+/* Прогресс шагов; активный пункт меню */
+const up = $('.up'), steps = $('.steps');
 const links = $$('.nav a').filter(a => a.getAttribute('href')[0] === '#'), secs = links.map(a => $(a.getAttribute('href')));
 let queued = false;
 function paint() {
   queued = false;
   const y = scrollY, max = root.scrollHeight - innerHeight, mid = innerHeight * .4;
-  bar.style.transform = `scaleX(${max > 0 ? clamp(y / max, 0, 1) : 0})`;
   up.classList.toggle('on', y > innerHeight);
   if (steps) {
     const r = steps.getBoundingClientRect(), wide = innerWidth > 1023, n = steps.children.length;

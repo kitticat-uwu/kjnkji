@@ -48,7 +48,7 @@ def shell(l, page, body, title, desc):
 <div class="menu" id="menu"><nav class="nav" aria-label="{t['menu']}">{nav}</nav>
 <div class="langs" role="group" aria-label="{t['lang']}">{langs}</div>
 <a class="btn" href="{home}#contacts">{t['cta']}</a></div>
-</div><div class="bar" aria-hidden="true"><i></i></div></header>
+</div></header>
 <div id="page">{body}{f}</div>
 <a class="up" href="#main" aria-label="{t['top']}">{ico('up')}</a>
 <script src="{root}script.js" defer></script>
