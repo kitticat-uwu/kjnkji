@@ -1,0 +1,16 @@
+.art{display:block;overflow:hidden}
+.art .l,.art .th,.art .t,.art .sc,.art .dw,.art .tl{fill:none;stroke:#3D3B3A;stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round}
+.art .th{stroke-width:1.4}.art .t{stroke:#007389;stroke-width:1.8}.art .sc{stroke:#7c8a8d;stroke-width:2}.art .dw{stroke:#0097B2;stroke-width:2.4}.art .tl{stroke:#fff;stroke-width:2}
+.art .mt{fill:#DCEDF1}.art .gd{fill:#E3F1F4}.art .rd{fill:none;stroke:#fff;stroke-width:3;stroke-dasharray:26 20}
+.art .gl{fill:#fff;fill-opacity:.82}.art .lf{fill:#5FB7A6}.art .cu,.art .cu2{fill:#2F8F6B}
+.art .cr{fill:#A9DCD2}.art .fr{fill:#C93B4E}.art .pl{fill:#6B3F6E}
+.art .bx{fill:#0097B2}.art .cb{fill:#fff}.art .wd,.art .wn{fill:#CFEAF0}.art .ti{fill:#3D3B3A}.art .hb{fill:#fff}.art .sp{stroke:#3D3B3A;stroke-width:1.6}
+.art .wl,.art .pp{fill:#fff}.art .pt{fill:#0097B2}.art .rf{fill:#E7ECED}.art .dr{fill:#007389}.art .kn{fill:#fff}.art .pk{fill:#E9CFA6}.art .rl{fill:#5cc3d6}
+.art .cl{fill:#EEF3F4}.art .bw,.art .tp{fill:#fff}.art .tc{fill:#0097B2}.art .br{fill:#E9BE7D}.art .lt{fill:#F2C14E}
+/* Рисунки прочерчиваются, когда попадают на экран */
+.js .art:not(.in) :is(path,rect,circle,image):not(.mt,.gd,.rd){opacity:0}
+.art.in [pathLength]:is(.l,.th,.t,.sc,.dw,.tl){animation:draw 1s cubic-bezier(.4,0,.2,1) backwards;animation-delay:var(--d,0s)}
+.art.in :is(.gl,.lf,.cu,.cu2,.cr,.fr,.pl,.bx,.cb,.wd,.wn,.wl,.pp,.pt,.rf,.dr,.pk,.rl,.cl,.bw,.tp,.tc,.br,.lt,.ti,.hb,.sp,.kn,image){animation:fade .6s ease-out backwards;animation-delay:calc(var(--d,0s) + .45s)}
+.truck2{transition:transform .7s cubic-bezier(.2,.7,.2,1)}.wh{transform-box:fill-box}.truck2 .sp{transition:transform .7s cubic-bezier(.2,.7,.2,1);transform-origin:0 0}
+.lt{transition:fill .3s}
+@media(hover:hover){.serv:hover .truck2{transform:translateX(22px)}.serv:hover .truck2 .sp{transform:rotate(120deg)}.serv:hover .lt{fill:#FFDD7A}}
