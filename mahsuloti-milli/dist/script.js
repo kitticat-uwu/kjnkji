@@ -131,7 +131,7 @@ if (form) {
   const ok = { service: () => !!service.value, name: () => name.value.trim().length > 1, phone: () => digits() >= 9 && digits() <= 15 };
   const send = $('.send', form), touched = {}, done = $('.done');
   const mark = k => { const good = ok[k](), bad = !!touched[k] && !good; box[k].classList.toggle('good', good); box[k].classList.toggle('bad', bad); $('#e-' + k).textContent = bad ? m['e_' + k] : ''; if (k !== 'service') form.elements[k].setAttribute('aria-invalid', bad); };
-  const upd = () => { const n = Object.keys(ok).filter(k => ok[k]()).length; Object.keys(ok).forEach(mark); const t = m.prog.replace('{n}', n), s = $('.prog span'); if (s.textContent !== t) s.textContent = t; $('.prog .v').style.strokeDashoffset = 3 - n; send.setAttribute('aria-disabled', n < 3); $('.cnt').textContent = comment.value.length + ' / 500'; };
+  const upd = () => { const n = Object.keys(ok).filter(k => ok[k]()).length; Object.keys(ok).forEach(mark); send.setAttribute('aria-disabled', n < 3); $('.cnt').textContent = comment.value.length + ' / 500'; };
   phone.addEventListener('focus', () => { if (!phone.value) phone.value = '+992 '; });
   phone.addEventListener('blur', () => { if (digits() <= 3) phone.value = ''; upd(); });
   phone.addEventListener('input', () => {

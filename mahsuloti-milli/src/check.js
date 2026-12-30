@@ -22,7 +22,7 @@ const U = process.argv[2] || 'http://localhost:8123/';
   await p.click('.send', { force: true }); assert.equal(await p.locator('.fld.bad').count(), 2); assert(await p.isHidden('.done'));
   await p.fill('#i-name', 'Тест <b>'); await p.click('#i-phone'); await p.keyboard.type('931112233');
   assert.equal(await p.inputValue('#i-phone'), '+992 93 111 2233');
-  assert.equal(await p.getAttribute('.send', 'aria-disabled'), 'false'); assert.match(await p.textContent('.prog span'), /3 из 3/);
+  assert.equal(await p.getAttribute('.send', 'aria-disabled'), 'false');
   await p.click('.send'); assert(await p.isVisible('.done')); assert.equal(await p.locator('.fx').count(), 1);
   const href = decodeURIComponent(await p.getAttribute('#tg', 'href')); assert(href.startsWith('https://t.me/+992939171793?text=') && href.includes('Тест <b>') && href.includes('+992 93 111 2233'));
   await p.waitForTimeout(1600); assert.equal(await p.locator('.fx').count(), 0);
