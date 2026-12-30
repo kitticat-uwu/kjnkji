@@ -36,7 +36,7 @@ document.addEventListener('click', e => { if (!head.contains(e.target)) menu(fal
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && head.classList.contains('open')) { menu(false); burger.focus(); } });
 
 /* Прогресс страницы, шагов и фуры; активный пункт меню */
-const bar = $('.bar i'), up = $('.up'), steps = $('.steps'), truck = $('.truck'), wheels = $$('.truck .sp'), hero = $('.hero');
+const bar = $('.bar i'), up = $('.up'), steps = $('.steps'), truck = $('.st-buy .sh'), wheels = $$('.st-buy .sp'), hero = $('.hero');
 const links = $$('.nav a').filter(a => a.getAttribute('href')[0] === '#'), secs = links.map(a => $(a.getAttribute('href')));
 let drive = truck && !calm.matches ? -760 : 0, queued = false;
 function paint() {
@@ -44,7 +44,7 @@ function paint() {
   const y = scrollY, max = root.scrollHeight - innerHeight, mid = innerHeight * .4;
   bar.style.transform = `scaleX(${max > 0 ? clamp(y / max, 0, 1) : 0})`;
   up.classList.toggle('on', y > innerHeight);
-  if (truck) { const x = drive + (calm.matches ? 0 : clamp(y / hero.offsetHeight, 0, 1) * 620); truck.style.transform = `translateX(${x}px)`; wheels.forEach(w => w.style.transform = `rotate(${x * 6}deg)`); }
+  if (truck) { const x = drive + (calm.matches ? 0 : clamp(y / hero.offsetHeight, 0, 1) * 90); truck.style.transform = `translateX(${x}px)`; wheels.forEach(w => w.style.transform = `rotate(${x * 1.5}deg)`); }
   if (steps) {
     const r = steps.getBoundingClientRect(), wide = innerWidth > 1023, n = steps.children.length;
     const p = calm.matches ? 1 : clamp(wide ? (innerHeight * .85 - r.top) / (innerHeight * .5) : (innerHeight * .65 - r.top) / r.height, 0, 1);
@@ -58,10 +58,8 @@ const ask = () => { if (!queued) { queued = true; run(() => { paint(); return fa
 addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); paint();
 if (drive) { const from = drive; let t = -500; run(dt => { t += dt; const k = clamp(t / 1900, 0, 1); drive = from * (1 - k) ** 3; paint(); return k < 1; }); }
 
-/* Рисунки прочерчиваются один раз */
-$$('.art').forEach(a => { const q = $$('path,rect,circle,image', a); q.forEach((n, i) => n.style.setProperty('--d', (i / q.length * .9).toFixed(2) + 's')); });
-const seen = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { e.target.classList.add('in'); seen.unobserve(e.target); } }), { threshold: .15 });
-$$('.art').forEach(a => seen.observe(a));
+/* Скелетон на месте фото, пока оно не загрузилось */
+$$('.ph img').forEach(i => { if (i.complete) return; const p = i.parentNode; p.classList.add('wait'); const ok = () => p.classList.remove('wait'); i.addEventListener('load', ok); i.addEventListener('error', ok); });
 
 /* Упругий край страницы для мыши и тачпада. На телефоне это делает сама система. */
 const page = $('#page');

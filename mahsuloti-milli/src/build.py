@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Собирает dist/ из content.py, art.py и static/. Запуск: python3 src/build.py"""
+"""Собирает dist/ из content.py, shapes.py и static/. Запуск: python3 src/build.py"""
 import json, shutil, pathlib, html, urllib.parse
-import art
+from shapes import shape, DEFS
 from content import *
+WORKS = [w for w in WORKS if not (SITE_URL and w.get('demo'))]
+assert WORKS, 'для рабочего сайта добавьте в WORKS настоящую работу'
 B = pathlib.Path(__file__).resolve().parent.parent; D = B/'dist'
 DIRS = dict(ru='', tj='tj/', en='en/')
 e = html.escape
@@ -39,7 +41,7 @@ def shell(l, page, body, title, desc):
 <script>document.documentElement.classList.add('js')</script>
 </head>
 <body>
-<a class="skip" href="#main">{t['skip']}</a>
+{DEFS}<a class="skip" href="#main">{t['skip']}</a>
 <header class="head"><div class="wrap head-g">
 <a class="logo" href="{'#main' if page == '' else 'index.html'}"><img src="{root}img/logo-row.svg" width="148" height="36" alt="Mahsuloti Milli"></a>
 <button class="burger" type="button" aria-expanded="false" aria-controls="menu" data-open="{t['menu']}" data-close="{t['close']}">{t['menu']}</button>
@@ -54,16 +56,16 @@ def shell(l, page, body, title, desc):
 </html>'''.replace('{{root}}', root)
 
 def index(l):
-    t = T[l]; m = t['fm']; pl = t['pano_l']; pa = [('works', 12), ('buy', 40), ('rep', 56.3), ('con', 72), ('cat', 89)]
-    links = ''.join(f'<a href="#{i}" style="left:{x}%">{e(n)}</a>' for (i, x), n in zip(pa, pl))
-    serv = ''.join(f'''<article class="serv" id="{s['id']}"><div class="frame">{art.scene(s['id'], e(s['a']))}</div>
+    t = T[l]; m = t['fm']; pl = t['pano_l']; pa = [('farm', 'about'), ('buy', 'buy'), ('rep', 'rep'), ('con', 'con'), ('cat', 'cat')]
+    street = ''.join(f'<a class="st st-{k}" href="#{i}">{shape(k, "hero-" + k, lazy=False)}<span>{e(n)}</span></a>' for (k, i), n in zip(pa, pl))
+    serv = ''.join(f'''<article class="serv" id="{s['id']}"><div class="pic">{shape(s['id'], s['id'], e(s['a']))}</div>
 <div class="serv-t"><h3>{e(s['h'])}</h3><p>{e(s['p'])}</p><ul>{''.join(f'<li>{e(x)}</li>' for x in s['li'])}</ul><a class="btn line" href="#contacts" data-pick="{s['id']}">{e(s['b'])}</a></div></article>''' for s in t['services'])
-    works = ''.join(f'''<article class="work" data-cat="{w['cat']}"><div class="frame">{art.scene(w['art'], '') if 'art' in w else f'<img src="{{{{root}}}}img/{w["photo"]}" alt="" loading="lazy">'}</div>
-<div><h3>{e(w[l]['title'])}</h3><dl><dt>{t['w_task']}</dt><dd>{e(w[l]['task'])}</dd><dt>{t['w_how']}</dt><dd>{e(w[l]['how'])}</dd><dt>{t['w_res']}</dt><dd>{e(w[l]['res'])}</dd></dl></div></article>''' for w in WORKS)
+    works = ''.join(f'''<article class="work" data-cat="{w['cat']}"><div class="pair{'' if 'before' in w else ' one'}">{''.join(f'<figure><div class="ph"><img src="{{{{root}}}}img/photo/{w[k]}.webp" alt="" loading="lazy"></div>' + (f'<figcaption>{t["w_" + c]}</figcaption>' if 'before' in w else '') + '</figure>' for k, c in (('before', 'before'), ('photo', 'after')) if k in w)}</div>
+<div>{f'<p class="demo">{t["w_demo"]}</p>' if w.get('demo') else ''}<h3>{e(w[l]['title'])}</h3><dl><dt>{t['w_task']}</dt><dd>{e(w[l]['task'])}</dd><dt>{t['w_how']}</dt><dd>{e(w[l]['how'])}</dd><dt>{t['w_res']}</dt><dd>{e(w[l]['res'])}</dd></dl></div></article>''' for w in WORKS)
     body = f'''<main id="main">
 <section class="hero"><div class="wrap hero-g"><h1>{e(t['h1'])}</h1>
 <div class="hero-s"><p class="lead">{e(t['lead'])}</p><div class="acts"><a class="btn" href="#contacts">{t['cta']}</a><a class="tel" href="tel:{PHONE}">{PHONE_T}</a></div></div></div>
-<div class="pano-w" tabindex="-1"><div class="pano-in">{art.panorama(e(t['pano']))}<div class="pano-l">{links}</div></div></div></section>
+<div class="street-w"><div class="street">{street}</div></div></section>
 
 <section class="sec" id="services"><div class="wrap"><h2>{t['s_h']}</h2>{serv}</div></section>
 
@@ -102,8 +104,7 @@ def privacy(l):
     return shell(l, 'privacy.html', b, q['h'] + ' | Маҳсулоти миллӣ', q['s'][1][1][0])
 
 assert all(T[k].keys() == T['ru'].keys() and T[k]['fm'].keys() == T['ru']['fm'].keys() for k in T), 'языки расходятся'
-shutil.rmtree(D, ignore_errors=True); shutil.copytree(B/'static', D, ignore=shutil.ignore_patterns('art.css'))
-(D/'style.css').write_text((B/'static/style.css').read_text() + (B/'static/art.css').read_text())
+shutil.rmtree(D, ignore_errors=True); shutil.copytree(B/'static', D)
 for l, d in DIRS.items():
     (D/d).mkdir(exist_ok=True)
     (D/d/'index.html').write_text(index(l)); (D/d/'privacy.html').write_text(privacy(l))
