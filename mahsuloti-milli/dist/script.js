@@ -3,6 +3,30 @@ const $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [..
 const root = document.documentElement, calm = matchMedia('(prefers-reduced-motion: reduce)');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
 
+/* Все анимации идут с частотой 24 кадра в секунду. step получает прошедшее время и возвращает false, когда закончил. */
+const FRAME = 1000 / 24;
+function run(step) {
+  let last = performance.now();
+  requestAnimationFrame(function go(now) {
+    const d = now - last;
+    if (d >= FRAME) { const rest = d % FRAME; last = now - rest; if (step(d - rest) === false) return; }
+    requestAnimationFrame(go);
+  });
+}
+/* CSS-анимации и переходы браузер ведёт с частотой экрана, поэтому ставим их на паузу и двигаем сами */
+const held = new WeakSet(); let ticking = false;
+const tick = dt => {
+  const all = document.getAnimations();
+  for (const a of all) {
+    if (!held.has(a)) { held.add(a); a.pause(); }
+    const t = (a.currentTime || 0) + dt;
+    if (t >= a.effect.getComputedTiming().endTime) a.finish(); else a.currentTime = t;
+  }
+  return ticking = all.length > 0;
+};
+const hold = () => { if (!ticking && !calm.matches && tick(0)) run(tick); };
+for (const ev of ['transitionrun', 'animationstart']) document.addEventListener(ev, hold);
+
 /* Меню на узком экране */
 const head = $('.head'), burger = $('.burger');
 const menu = on => { head.classList.toggle('open', on); burger.setAttribute('aria-expanded', on); burger.textContent = burger.dataset[on ? 'close' : 'open']; };
@@ -30,9 +54,9 @@ function paint() {
   if (max - y < 4) cur = secs.length - 1;
   links.forEach((a, i) => i === cur ? a.setAttribute('aria-current', 'true') : a.removeAttribute('aria-current'));
 }
-const ask = () => { if (!queued) { queued = true; requestAnimationFrame(paint); } };
+const ask = () => { if (!queued) { queued = true; run(() => { paint(); return false; }); } };
 addEventListener('scroll', ask, { passive: true }); addEventListener('resize', ask); paint();
-if (drive) { const from = drive, t0 = performance.now(); (function go(t) { const k = clamp((t - t0 - 500) / 1900, 0, 1); drive = from * (1 - k) ** 3; paint(); if (k < 1) requestAnimationFrame(go); else drive = 0; })(t0); }
+if (drive) { const from = drive; let t = -500; run(dt => { t += dt; const k = clamp(t / 1900, 0, 1); drive = from * (1 - k) ** 3; paint(); return k < 1; }); }
 
 /* Рисунки прочерчиваются один раз */
 $$('.art').forEach(a => { const q = $$('path,rect,circle,image', a); q.forEach((n, i) => n.style.setProperty('--d', (i / q.length * .9).toFixed(2) + 's')); });
@@ -42,11 +66,11 @@ $$('.art').forEach(a => seen.observe(a));
 /* Упругий край страницы для мыши и тачпада. На телефоне это делает сама система. */
 const page = $('#page');
 if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
-  let x = 0, v = 0, raf = 0, last = 0;
+  let x = 0, v = 0, on = false, last = 0;
   const spring = () => {
-    if (performance.now() - last > 40) { v += -x * .09; v *= .74; x += v; }
-    if (Math.abs(x) < .3 && Math.abs(v) < .3) { x = v = raf = 0; page.style.transform = ''; root.style.background = ''; return; }
-    page.style.transform = `translateY(${x}px)`; raf = requestAnimationFrame(spring);
+    if (performance.now() - last > 40) for (let i = 0; i < 3; i++) { v += -x * .09; v *= .74; x += v; }
+    if (Math.abs(x) < .3 && Math.abs(v) < .3) { x = v = 0; page.style.transform = ''; root.style.background = ''; return on = false; }
+    page.style.transform = `translateY(${x}px)`;
   };
   addEventListener('wheel', e => {
     if (calm.matches || e.ctrlKey || e.target.closest('textarea,.menu')) return;
@@ -55,7 +79,7 @@ if (matchMedia('(hover: hover) and (pointer: fine)').matches) {
     const d = clamp(e.deltaY * (e.deltaMode ? 16 : 1), -60, 60);
     x = clamp(x - d * .35 * (1 - Math.abs(x) / 90), -80, 80); v = 0; last = performance.now();
     root.style.background = end ? '#3D3B3A' : '#fff';
-    if (!raf) raf = requestAnimationFrame(spring);
+    if (!on) { on = true; run(spring); }
   }, { passive: true });
 }
 
@@ -66,11 +90,11 @@ function burst(el, n) {
   c.className = 'fx'; c.width = innerWidth * k; c.height = innerHeight * k; g.scale(k, k); document.body.append(c);
   const col = ['#0097B2', '#C93B4E', '#F2C14E', '#5FB7A6', '#3D3B3A'];
   const ps = Array.from({ length: n }, (_, i) => { const a = -Math.PI * Math.random(), s = 3 + Math.random() * 6; return { x: b.left + b.width / 2, y: b.top + b.height / 2, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 2, r: 3 + Math.random() * 5, a: Math.random() * 6, c: col[i % 5], arc: i % 3 === 0 }; });
-  let f = 0; (function step() {
+  let f = 0; run(() => {
     g.clearRect(0, 0, innerWidth, innerHeight); g.globalAlpha = clamp(2 - f / 32, 0, 1);
-    for (const p of ps) { p.vy += .22; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.a += .1; g.beginPath(); g.fillStyle = g.strokeStyle = p.c; if (p.arc) { g.lineWidth = 3; g.lineCap = 'round'; g.arc(p.x, p.y, p.r + 3, p.a, p.a + 1.6); g.stroke(); } else { g.arc(p.x, p.y, p.r * .7, 0, 7); g.fill(); } }
-    if (++f < 66) requestAnimationFrame(step); else c.remove();
-  })();
+    for (const p of ps) { for (let i = 0; i < 3; i++) { p.vy += .22; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.a += .1; } g.beginPath(); g.fillStyle = g.strokeStyle = p.c; if (p.arc) { g.lineWidth = 3; g.lineCap = 'round'; g.arc(p.x, p.y, p.r + 3, p.a, p.a + 1.6); g.stroke(); } else { g.arc(p.x, p.y, p.r * .7, 0, 7); g.fill(); } }
+    if ((f += 3) < 66) return true; c.remove(); return false;
+  });
 }
 async function copy(text) {
   try { await navigator.clipboard.writeText(text); return true; } catch {

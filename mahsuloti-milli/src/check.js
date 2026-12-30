@@ -31,9 +31,15 @@ const U = process.argv[2] || 'http://localhost:8123/';
   await p.click('[data-f=rep]'); assert(await p.isVisible('.skel')); await p.waitForTimeout(700); assert(await p.isVisible('.empty')); assert(await p.isHidden('.skel'));
   await p.click('[data-all]'); await p.waitForTimeout(700); assert(await p.isVisible('.work'));
   // Упругий край
-  await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(200); await p.mouse.move(400, 300); await p.mouse.wheel(0, -120); await p.waitForTimeout(40);
+  await p.evaluate(() => scrollTo({ top: 0, behavior: 'instant' })); await p.waitForTimeout(200); await p.mouse.move(400, 300); await p.mouse.wheel(0, -120); await p.waitForTimeout(90);
   assert.match(await p.evaluate(() => document.querySelector('#page').style.transform), /translateY/); await p.waitForTimeout(1500); assert.equal(await p.evaluate(() => document.querySelector('#page').style.transform), '');
   await p.close();
+  // Частота анимаций: число разных кадров за секунду
+  p = await open({ viewport: { width: 1366, height: 800 } }, 'index.html');
+  const fps = async (sel, prop, act) => p.evaluate(([sel, prop, act]) => new Promise(res => { const e = document.querySelector(sel), seen = []; if (act) document.querySelector(act).click(); const t0 = performance.now(); let a, z, last; (function go(t) { const v = getComputedStyle(e)[prop]; if (v !== last) { last = v; seen.push(t); } if (t - t0 < 400) return requestAnimationFrame(go); a = seen[1]; z = seen.at(-1); res(Math.round((seen.length - 2) / (z - a) * 1000)); })(t0); }), [sel, prop, act]);
+  await p.waitForTimeout(700); const f1 = await fps('.truck', 'transform'); await p.waitForTimeout(2500); const f2 = await fps('.skel i', 'backgroundPosition', '[data-f=rep]');
+  console.log('кадров в секунду: фура', f1, 'скелетон', f2); for (const f of [f1, f2]) assert(f >= 21 && f <= 26, 'частота ' + f);
+  await p.waitForTimeout(3000); assert.equal(await p.evaluate(() => document.getAnimations().length), 0); await p.close();
   // Меню на телефоне
   p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, 'index.html');
   assert(await p.isHidden('.nav')); await p.click('.burger'); await p.waitForTimeout(300); assert(await p.isVisible('.nav')); await p.keyboard.press('Escape'); await p.waitForTimeout(300); assert(await p.isHidden('.nav'));
