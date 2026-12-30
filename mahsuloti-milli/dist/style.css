@@ -3,7 +3,7 @@
 @font-face{font-family:Geologica;src:url(fonts/geologica-latin-wght-normal.woff2) format("woff2");font-weight:100 900;font-display:swap;unicode-range:U+20-7E,U+A0-FF,U+2013-2014,U+2018-201E,U+2022,U+2026}
 /* Отступы только из этой шкалы, шаг 8 */
 :root{--s1:8px;--s2:16px;--s3:24px;--s4:32px;--s5:48px;--s6:64px;--s7:96px;--sec:96px;--gut:40px;--r:10px;--R:16px;
---blue:#0097B2;--deep:#007389;--dark:#005b6d;--ink:#262524;--sub:#5a5857;--line:#c9d9dd;--tint:#EDF6F8;--red:#B4232F;--gra:#3D3B3A;--ease:cubic-bezier(.2,.7,.2,1)}
+--blue:#0097B2;--deep:#007389;--dark:#005b6d;--ink:#262524;--sub:#5a5857;--line:#c9d9dd;--tint:#F5FAFB;--red:#B4232F;--gra:#3D3B3A;--ease:cubic-bezier(.2,.7,.2,1)}
 *,*::before,*::after{box-sizing:border-box}*{min-width:0}
 html{scroll-behavior:smooth;scroll-padding-top:88px;-webkit-text-size-adjust:100%;background:#fff}
 body{margin:0;color:var(--ink);font:400 17px/1.6 Geologica,"Segoe UI",Arial,sans-serif;font-weight:350}
