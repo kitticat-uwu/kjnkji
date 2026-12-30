@@ -25,7 +25,6 @@ T['ru'] = dict(
   menu='Меню', close='Закрыть', top='Наверх', cta='Оставить заявку', lang='Язык сайта',
   h1='Накроем стол, сделаем ремонт, привезём технику',
   lead='Маҳсулоти миллӣ работает в Душанбе с 2014 года. У нас свои теплицы, сад и две фуры.',
-  pano_l=['Своё хозяйство','Закупка и доставка','Ремонт','Консалтинг','Кейтеринг'],
   s_h='Услуги',
   services=[
    dict(id='cat', h='Кейтеринг', p='Организуем питание на мероприятиях: готовим блюда и обслуживаем гостей. У компании собственное хозяйство.', li=['Обслуживание мероприятий','Производство продуктов питания'], b='Заказать кейтеринг', a='Стол с закусками на мероприятии под открытым небом'),
@@ -73,7 +72,6 @@ T['tj'] = dict(
   menu='Меню', close='Пӯшидан', top='Ба боло', cta='Дархост фиристед', lang='Забони сомона',
   h1='Дастархон меороем, таъмир мекунем, техника мерасонем',
   lead='Маҳсулоти миллӣ аз соли 2014 дар Душанбе кор мекунад. Мо гармхона, боғ ва ду мошини боркаши худро дорем.',
-  pano_l=['Хоҷагии худӣ','Харид ва расонидан','Таъмир','Машварат','Кейтеринг'],
   s_h='Хизматҳо',
   services=[
    dict(id='cat', h='Кейтеринг', p='Хӯроки чорабиниҳоро ташкил мекунем: таом омода мекунем ва ба меҳмонон хизмат мерасонем. Ширкат хоҷагии худро дорад.', li=['Хизматрасонӣ дар чорабиниҳо','Истеҳсоли маҳсулоти хӯрока'], b='Фармоиши кейтеринг', a='Миз бо газакҳо дар чорабинӣ дар ҳавои кушод'),
@@ -121,7 +119,6 @@ T['en'] = dict(
   menu='Menu', close='Close', top='Back to top', cta='Send a request', lang='Site language',
   h1='We set the table, renovate and deliver equipment',
   lead='Mahsuloti Milli has worked in Dushanbe since 2014. We have our own greenhouses, an orchard and two trucks.',
-  pano_l=['Our farm','Supply and delivery','Renovation','Consulting','Catering'],
   s_h='Services',
   services=[
    dict(id='cat', h='Catering', p='We arrange food for events: we prepare the dishes and serve the guests. The company has its own farm.', li=['Event catering','Food production'], b='Order catering', a='A table with snacks at an outdoor event'),

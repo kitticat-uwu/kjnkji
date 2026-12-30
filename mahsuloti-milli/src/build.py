@@ -56,16 +56,14 @@ def shell(l, page, body, title, desc):
 </html>'''.replace('{{root}}', root)
 
 def index(l):
-    t = T[l]; m = t['fm']; pl = t['pano_l']; pa = [('farm', 'about'), ('buy', 'buy'), ('rep', 'rep'), ('con', 'con'), ('cat', 'cat')]
-    street = ''.join(f'<a class="st st-{k}" href="#{i}">{shape(k, "hero-" + k, lazy=False)}<span>{e(n)}</span></a>' for (k, i), n in zip(pa, pl))
+    t = T[l]; m = t['fm']
     serv = ''.join(f'''<article class="serv" id="{s['id']}"><div class="pic">{shape(s['id'], s['id'], e(s['a']))}</div>
 <div class="serv-t"><h3>{e(s['h'])}</h3><p>{e(s['p'])}</p><ul>{''.join(f'<li>{e(x)}</li>' for x in s['li'])}</ul><a class="btn line" href="#contacts" data-pick="{s['id']}">{e(s['b'])}</a></div></article>''' for s in t['services'])
     works = ''.join(f'''<article class="work" data-cat="{w['cat']}"><div class="pair{'' if 'before' in w else ' one'}">{''.join(f'<figure><div class="ph"><img src="{{{{root}}}}img/photo/{w[k]}.webp" alt="" loading="lazy"></div>' + (f'<figcaption>{t["w_" + c]}</figcaption>' if 'before' in w else '') + '</figure>' for k, c in (('before', 'before'), ('photo', 'after')) if k in w)}</div>
 <div>{f'<p class="demo">{t["w_demo"]}</p>' if w.get('demo') else ''}<h3>{e(w[l]['title'])}</h3><dl><dt>{t['w_task']}</dt><dd>{e(w[l]['task'])}</dd><dt>{t['w_how']}</dt><dd>{e(w[l]['how'])}</dd><dt>{t['w_res']}</dt><dd>{e(w[l]['res'])}</dd></dl></div></article>''' for w in WORKS)
     body = f'''<main id="main">
 <section class="hero"><div class="wrap hero-g"><h1>{e(t['h1'])}</h1>
-<div class="hero-s"><p class="lead">{e(t['lead'])}</p><div class="acts"><a class="btn" href="#contacts">{t['cta']}</a><a class="tel" href="tel:{PHONE}">{PHONE_T}</a></div></div></div>
-<div class="street-w"><div class="street">{street}</div></div></section>
+<div class="hero-s"><p class="lead">{e(t['lead'])}</p><div class="acts"><a class="btn" href="#contacts">{t['cta']}</a><a class="tel" href="tel:{PHONE}">{PHONE_T}</a></div></div></div></section>
 
 <section class="sec" id="services"><div class="wrap"><h2>{t['s_h']}</h2>{serv}</div></section>
 
