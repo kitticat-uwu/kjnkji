@@ -36,13 +36,14 @@ document.addEventListener('click', e => { if (!head.contains(e.target)) menu(fal
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && head.classList.contains('open')) { menu(false); burger.focus(); } });
 
 /* Прогресс шагов; активный пункт меню */
-const up = $('.up'), steps = $('.steps');
+const up = $('.up'), steps = $('.steps'), card = $('.card');
 const links = $$('.nav a').filter(a => a.getAttribute('href')[0] === '#'), secs = links.map(a => $(a.getAttribute('href')));
 let queued = false;
 function paint() {
   queued = false;
   const y = scrollY, max = root.scrollHeight - innerHeight, mid = innerHeight * .4;
-  up.classList.toggle('on', y > innerHeight);
+  const c = card && card.getBoundingClientRect(); // над формой кнопка закрывала бы текст
+  up.classList.toggle('on', y > innerHeight && !(c && c.top < innerHeight && c.bottom > innerHeight - 80));
   if (steps) {
     const r = steps.getBoundingClientRect(), wide = innerWidth > 1023, n = steps.children.length;
     const p = calm.matches ? 1 : clamp(wide ? (innerHeight * .85 - r.top) / (innerHeight * .5) : (innerHeight * .65 - r.top) / r.height, 0, 1);

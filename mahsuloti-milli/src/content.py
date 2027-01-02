@@ -1,5 +1,6 @@
 """Все тексты сайта на трёх языках. После правки: python3 src/build.py"""
 SITE_URL = ''            # адрес сайта, например https://example.tj ; пока пусто, страницы закрыты от поиска
+TEST_URL = 'https://mahsuloti-milli.pages.dev'  # временный адрес: мессенджерам нужен полный адрес картинки для превью
 PHONE, PHONE_T = '+992939171793', '+992 93 917 1793'
 MAP = 'https://2gis.tj/dushanbe/search/%D0%A8%D0%B0%D0%BC%D1%81%D0%B8%2032'
 

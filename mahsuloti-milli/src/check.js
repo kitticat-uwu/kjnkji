@@ -5,7 +5,7 @@ const U = process.argv[2] || 'http://localhost:8123/';
   const b = await chromium.launch(), bad = [];
   const open = async (o, path = '') => { const p = await b.newPage(o); for (const ev of ['pageerror', 'requestfailed']) p.on(ev, e => bad.push(path + ' ' + (e.message || e.url()))); p.on('console', m => /error|warning/.test(m.type()) && bad.push(path + ' ' + m.text())); await p.goto(U + path, { waitUntil: 'load' }); return p; };
   // Ширины и языки: нет горизонтальной прокрутки и вылезающего текста, картинки грузятся, якоря и ссылки целы
-  for (const path of ['index.html', 'tj/index.html', 'en/index.html', 'privacy.html', 'tj/privacy.html', 'en/privacy.html']) {
+  for (const path of ['index.html', 'tj/index.html', 'en/index.html', 'privacy.html', 'tj/privacy.html', 'en/privacy.html', '404.html']) {
     const p = await open({ viewport: { width: 1440, height: 900 } }, path);
     for (const w of [320, 360, 375, 390, 430, 519, 543, 759, 768, 872, 917, 960, 1024, 1199, 1200, 1280, 1366, 1440, 1920]) {
       await p.setViewportSize({ width: w, height: 800 });
@@ -40,6 +40,10 @@ const U = process.argv[2] || 'http://localhost:8123/';
   await p.waitForTimeout(700); const f = await fps('.skel i', 'backgroundPosition', '[data-f=cat]');
   console.log('кадров в секунду: скелетон', f); assert(f >= 21 && f <= 26, 'частота ' + f);
   await p.waitForTimeout(3000); assert.equal(await p.evaluate(() => document.getAnimations().length), 0); await p.close();
+  // «Наверх» видна ниже первого экрана и не закрывает форму
+  p = await open({ viewport: { width: 390, height: 844 } }, 'index.html');
+  const upAt = async sel => { await p.evaluate(s => document.querySelector(s).scrollIntoView({ behavior: 'instant', block: 'center' }), sel); await p.waitForTimeout(500); return p.isVisible('.up'); };
+  assert(await upAt('#about')); assert(!await upAt('#i-phone')); assert(await upAt('.foot-b')); await p.close();
   // Меню на телефоне
   p = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }, 'index.html');
   assert(await p.isHidden('.nav')); await p.click('.burger'); await p.waitForTimeout(300); assert(await p.isVisible('.nav')); await p.keyboard.press('Escape'); await p.waitForTimeout(300); assert(await p.isHidden('.nav'));

@@ -33,7 +33,7 @@ def shell(l, page, body, title, desc):
 <title>{e(title)}</title>
 <meta name="description" content="{e(desc)}">
 {robots}{alt}
-<meta property="og:type" content="website"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:image" content="{SITE_URL + '/' if SITE_URL else root}img/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
+<meta property="og:type" content="website"><meta property="og:title" content="{e(title)}"><meta property="og:description" content="{e(desc)}"><meta property="og:image" content="{SITE_URL or TEST_URL}/img/og.png"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#ffffff">
 <link rel="icon" href="{root}img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="{root}fonts/geologica-{'latin' if l == 'en' else 'cyrillic'}-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
@@ -97,12 +97,21 @@ def index(l):
 
 def privacy(l):
     t = T[l]; q = t['priv']
-    b = f'''<main id="main" class="wrap doc"><a class="u" href="index.html">{t['back']}</a><h1>{q['h']}</h1><p class="note">{q['date']}</p>''' + ''.join(f'<h2>{e(h)}</h2>' + ''.join(f'<p>{e(x)}</p>' for x in ps) for h, ps in q['s']) + '</main>'
+    b = f'''<main id="main" class="wrap doc"><a class="u" href="index.html">{t['back']}</a><h1>{q['h']}</h1><p class="note">{q['date']}</p>''' + ''.join(f'<h2>{e(h)}</h2>' + ''.join('<p>' + e(x).replace(PHONE_T, PHONE_T.replace(' ', '&nbsp;')) + '</p>' for x in ps) for h, ps in q['s']) + '</main>'
     return shell(l, 'privacy.html', b, q['h'] + ' | Маҳсулоти миллӣ', q['s'][1][1][0])
+
+NOT_FOUND = dict(ru='Страница не найдена', tj='Саҳифа ёфт нашуд', en='Page not found')
+def missing():  # пути от корня: хостинг отдаёт эту страницу по любому неверному адресу
+    rows = ''.join(f'<section lang="{T[k]["code"]}"><{h}>{NOT_FOUND[k]}</{h}><p><a class="u" href="/{DIRS[k]}">{T[k]["back"]}</a></p></section>' for k, h in (('ru', 'h1'), ('tj', 'h2'), ('en', 'h2')))
+    return f'''<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>{NOT_FOUND['ru']} | Маҳсулоти миллӣ</title><meta name="robots" content="noindex">
+<link rel="icon" href="/img/favicon.svg" type="image/svg+xml"><link rel="stylesheet" href="/style.css"></head>
+<body><header class="head"><div class="wrap head-g"><a class="logo" href="/"><img src="/img/logo-row.svg" width="148" height="36" alt="Mahsuloti Milli"></a></div></header><main class="wrap doc">{rows}</main></body></html>'''
 
 assert all(T[k].keys() == T['ru'].keys() and T[k]['fm'].keys() == T['ru']['fm'].keys() for k in T), 'языки расходятся'
 shutil.rmtree(D, ignore_errors=True); shutil.copytree(B/'static', D)
 for l, d in DIRS.items():
     (D/d).mkdir(exist_ok=True)
     (D/d/'index.html').write_text(index(l)); (D/d/'privacy.html').write_text(privacy(l))
+(D/'404.html').write_text(missing())
 print('dist готов')
